@@ -21,9 +21,37 @@ _CHAR_FIXES = {
     "–": "-",   # en dash
     "—": "-",   # em dash
     "×": "*",   # multiplication sign
+    "·": "*",   # middle dot
     "÷": "/",   # division sign
     "⁄": "/",   # fraction slash
+    "√": "sqrt",
+    "root": "sqrt",   # transcribed from handwriting, or typed by the learner
+    "π": "pi",
+    "≤": "<=",
+    "≥": ">=",
+    "≠": "!=",
+    "²": "^2",
+    "³": "^3",
 }
+
+# Written on the answer, never part of its value: '£276' and '276' are the same
+# answer, and marking the second one wrong is our bug, not the learner's.
+_CURRENCY = ("£", "$", "€")
+
+# Units a learner writes after a length/area/volume answer. Longest first so
+# 'cm^3' is stripped before 'cm', and 'cm' before 'm'.
+_UNITS = ("cm^3", "cm^2", "cm3", "cm2", "m^3", "m^2", "m3", "m2",
+          "mm", "cm", "km", "kg", "m", "g")
+
+
+def _strip_unit(s: str) -> str:
+    """'13cm' -> '13'. Only strips when a number is left behind."""
+    for unit in _UNITS:
+        if s.endswith(unit):
+            head = s[: -len(unit)]
+            if any(c.isdigit() for c in head):
+                return head
+    return s
 
 
 def _norm(text: str) -> str:
@@ -31,12 +59,50 @@ def _norm(text: str) -> str:
     s = str(text).strip().lower()
     for bad, good in _CHAR_FIXES.items():
         s = s.replace(bad, good)
-    s = s.replace("$", "").replace("\\", "").rstrip(".")
-    return "".join(s.split())
+    s = s.replace("\\", "")
+    for symbol in _CURRENCY:
+        s = s.replace(symbol, "")
+    s = "".join(s.split())
+    # A final line copied off the page usually keeps the '=' that carried it:
+    # '= (5, 4)'. Leading '=' carries no meaning, and left in place it stops the
+    # answer being recognised as a tuple at all.
+    if s.startswith("="):
+        s = s[1:]
+    # Scientific notation written with a letter x for the multiplication sign.
+    # Narrow on purpose: 'x10^' never occurs with x as a variable.
+    s = s.replace("x10^", "*10^")
+    return _strip_unit(s.rstrip("."))
+
+
+def _split_top_level(s: str, separators: str = ",;") -> list[str]:
+    """Split on commas OUTSIDE brackets, so '(5, 4)' stays one piece.
+
+    Splitting blindly turned the vector answer (5, 4) into '(5' and '4)', which
+    then compared as two unordered atoms -- a right answer marked wrong.
+    """
+    parts, depth, buf = [], 0, []
+    for ch in s:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        if ch in separators and depth == 0:
+            parts.append("".join(buf))
+            buf = []
+        else:
+            buf.append(ch)
+    parts.append("".join(buf))
+    return [p for p in parts if p]
 
 
 def _rhs(atom: str) -> str:
-    """'x=5' -> '5'. Leaves atoms without a single '=' untouched."""
+    """'x=5' -> '5'. Leaves atoms without a single '=' untouched.
+
+    Inequations keep their whole form: stripping 'x<=4' to '4' would make it
+    equal to 'x>=4' and mark a reversed inequality correct.
+    """
+    if "<" in atom or ">" in atom:
+        return atom
     return atom.split("=", 1)[1] if atom.count("=") == 1 else atom
 
 
@@ -58,6 +124,11 @@ def _factors(atom: str) -> tuple[str, ...] | None:
     return tuple(sorted(inner.split(")(")))
 
 
+def _loose(atom: str) -> str:
+    """Drop implicit-multiplication punctuation: '6*sqrt(2)' -> '6sqrt2'."""
+    return atom.replace("*", "").replace("(", "").replace(")", "")
+
+
 def _atom_match(a: str, b: str) -> bool:
     """Compare one answer fragment, e.g. 'x=4' against 'x = 4'."""
     if a == b:
@@ -76,27 +147,67 @@ def _atom_match(a: str, b: str) -> bool:
     if a_fac is not None and b_fac is not None:
         return a_fac == b_fac          # (x+3)(x+4) == (x+4)(x+3)
 
+    # Exact-form answers (surds, multiples of pi) get written a dozen ways:
+    # 6√2, 6 sqrt 2, 6*sqrt(2). Gated on both sides carrying the symbol so this
+    # never loosens ordinary algebra, where dropping brackets would equate
+    # (x+3)(x+4) with x+3x+4.
+    if _has_symbol(a_rhs) and _has_symbol(b_rhs):
+        return _loose(a_rhs) == _loose(b_rhs)
+
     return False
+
+
+def _has_symbol(atom: str) -> bool:
+    return "sqrt" in atom or "pi" in atom
+
+
+def _components(normalised: str) -> tuple[str, ...] | None:
+    """'(5,4)' -> ('5','4'); a bare numeric pair '5,4' counts too. Else None.
+
+    Coordinate pairs and vector components are ORDERED, so they must not go
+    through the order-insensitive atom path -- (5, 4) and (4, 5) are different
+    vectors. Anything containing '=' is a multi-part answer like 'x=4, y=3'
+    rather than a tuple, and is left to that path.
+    """
+    inner = normalised
+    if inner.startswith("(") and inner.endswith(")"):
+        inner = inner[1:-1]
+    if "=" in inner:
+        return None
+    parts = _split_top_level(inner)
+    if len(parts) < 2 or any(_as_number(p) is None for p in parts):
+        return None
+    return tuple(parts)
 
 
 def _atoms(answer: str) -> list[str]:
     """Split a multi-part answer ('x = 4, y = 3') into sorted comparable atoms."""
     normalised = _norm(answer)
-    parts = [p for p in normalised.replace(";", ",").split(",") if p]
-    return sorted(parts) or [normalised]
+    return sorted(_split_top_level(normalised)) or [normalised]
 
 
 def answers_match(extracted: str, correct: str) -> bool:
     """True if the learner's written answer means the same as the model answer.
 
-    Handles equivalent fractions, 'x = 5' vs '5', reordered factors and
-    reordered simultaneous-equation pairs. Deliberately conservative: anything
-    it cannot confidently equate is treated as a mismatch, which routes the
-    learner into the (helpful) 'where did it go wrong' path rather than
-    falsely congratulating them.
+    Handles equivalent fractions, 'x = 5' vs '5', currency and units, surds and
+    multiples of pi, inequations, ordered coordinate/vector pairs, reordered
+    factors and reordered simultaneous-equation pairs. Deliberately
+    conservative: anything it cannot confidently equate is treated as a
+    mismatch, which routes the learner into the (helpful) 'where did it go
+    wrong' path rather than falsely congratulating them.
     """
     if not extracted or not correct:
         return False
+
+    # The model answer decides the shape. If it is an ordered tuple, the
+    # learner's must be one too, and compare component by component in order.
+    expected = _components(_norm(correct))
+    if expected is not None:
+        given = _components(_norm(extracted))
+        if given is None or len(given) != len(expected):
+            return False
+        return all(_atom_match(x, y) for x, y in zip(given, expected))
+
     a, b = _atoms(extracted), _atoms(correct)
     if len(a) != len(b):
         return False
@@ -171,6 +282,59 @@ if __name__ == "__main__":
         ("x^2 + 2x - 15", "x^2 - 2x - 15", False),
         ("", "x = 5", False),
         ("unreadable", "x = 5", False),
+
+        # --- National 5 answer formats ---------------------------------------
+        # Money: the symbol is decoration, the number is the answer.
+        ("£276", "£276", True),
+        ("276", "£276", True),
+        ("2121.8", "£2121.80", True),
+        ("£300", "£276", False),
+        # Units written after a length.
+        ("13 cm", "13", True),
+        ("15", "13", False),
+        # Surds and multiples of pi, however they are written.
+        ("6√2", "6√2", True),
+        ("6 sqrt 2", "6√2", True),
+        ("6 root 2", "6√2", True),
+        # A final line copied straight off the page keeps its leading '='.
+        ("= 6 root 2", "6√2", True),
+        ("= (5, 4)", "(5, 4)", True),
+        ("= (4, 5)", "(5, 4)", False),
+        ("6*sqrt(2)", "6√2", True),
+        ("5√2", "6√2", False),
+        ("36π", "36π", True),
+        ("36 pi", "36π", True),
+        ("36π cm³", "36π", True),
+        ("20π", "36π", False),
+        # Vectors and coordinates are ORDERED -- this is the pair that the old
+        # comma split mangled into unordered atoms.
+        ("(5, 4)", "(5, 4)", True),
+        ("(5,4)", "(5, 4)", True),
+        ("5, 4", "(5, 4)", True),
+        ("(4, 5)", "(5, 4)", False),
+        ("(6, -12)", "(6, -12)", True),
+        ("(6, 12)", "(6, -12)", False),
+        ("9", "(5, 4)", False),
+        # Inequations: direction is part of the answer.
+        ("x > 4", "x > 4", True),
+        ("x>4", "x > 4", True),
+        ("x ≤ 4", "x ≤ 4", True),
+        ("x <= 4", "x ≤ 4", True),
+        ("x ≥ 4", "x > 4", False),
+        ("x >= 4", "x ≤ 4", False),
+        ("4", "x ≤ 4", False),
+        # Scientific notation, with × or a typed x.
+        ("4.2 × 10^-4", "4.2 × 10^-4", True),
+        ("4.2 x 10^-4", "4.2 × 10^-4", True),
+        ("3.2 × 10^6", "4.2 × 10^-4", False),
+        # Rearranged formulae and the rest of the bank's shapes.
+        ("r = C/(2π)", "r = C/(2π)", True),
+        ("C/2π", "r = C/(2π)", True),
+        ("a = (v - u)/t", "a = (v - u)/t", True),
+        ("(x - 2)^2 + 3", "(x - 2)^2 + 3", True),
+        ("(x + 2)^2 + 3", "(x - 2)^2 + 3", False),
+        ("x = 3, x = 2", "x = 2, x = 3", True),
+        ("x = 3, x = 4", "x = 2, x = 3", False),
     ]
     USABLE_CASES = [
         # (transcription, extracted, expected_usable)

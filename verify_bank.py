@@ -10,6 +10,7 @@ Run:  ./.venv/bin/python verify_bank.py
 """
 import sympy
 
+import grading
 import questions
 
 # Symbols the bank's verify expressions may use.
@@ -40,6 +41,7 @@ def check(truth_expression, answer_expression):
 
 def main():
     failures = []
+    ungradeable = []
     total = 0
     for concept, entry in questions.QUESTION_BANK.items():
         for index, item in enumerate(entry["questions"]):
@@ -53,6 +55,12 @@ def main():
             if not ok:
                 failures.append((questions.question_id(concept, index),
                                  item["correct_answer"], truth_expression, detail))
+            # A right answer must survive the grader. If an answer cannot even
+            # match ITSELF, grading.py does not understand its format and every
+            # learner who gets that question right is marked wrong.
+            if not grading.answers_match(item["correct_answer"], item["correct_answer"]):
+                ungradeable.append((questions.question_id(concept, index),
+                                    item["correct_answer"]))
 
     areas = {}
     for concept, entry in questions.QUESTION_BANK.items():
@@ -66,8 +74,13 @@ def main():
         print(f"\n{len(failures)} FAILED:")
         for qid, stated, truth_expression, detail in failures:
             print(f"  {qid}: stated {stated!r} vs {truth_expression} {detail}")
-    print(f"\n{total - len(failures)}/{total} answers verified")
-    return 1 if failures else 0
+    if ungradeable:
+        print(f"\n{len(ungradeable)} NOT GRADEABLE (answers_match rejects the answer itself):")
+        for qid, stated in ungradeable:
+            print(f"  {qid}: {stated!r}")
+    print(f"\n{total - len(failures)}/{total} answers verified, "
+          f"{total - len(ungradeable)}/{total} gradeable")
+    return 1 if failures or ungradeable else 0
 
 
 if __name__ == "__main__":
