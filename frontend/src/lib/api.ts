@@ -67,6 +67,9 @@ export const PhotoResultSchema = z.object({
   correct: z.boolean(),
   error_line: z.string(),
   explanation: z.string(),
+  // The teaching half of the feedback. Optional so a rolled-back backend still
+  // parses; empty when the answer was right and no error call was made.
+  rule: z.string().optional(),
   concept_understood: z.boolean(),
   transcription: z.string(),
   weak_concepts: z.record(z.string(), z.number()),

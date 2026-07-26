@@ -82,6 +82,12 @@ TRANSCRIBE_PHOTO = {
     "required": ["transcription", "extracted_answer", "legible"],
 }
 
+# Review asked for feedback that teaches the rule, not just the slip. That was
+# tried here first and failed twice over: asking for the rule and the corrected
+# line in the same call pushed the response to 54s, AND it started picking the
+# wrong line -- it blamed a correct step and explained a mistake that was not
+# there. The rule now comes from steps.CONCEPT_RULES, which is guaranteed and
+# free; this call is back to the one narrow job the model can do.
 FIND_ERROR = {
     "type": "object",
     "properties": {

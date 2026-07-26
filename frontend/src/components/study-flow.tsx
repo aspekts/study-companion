@@ -77,6 +77,18 @@ const TOOL_LABELS: Record<Decision["tool"], string> = {
   show_progress: "show what has improved",
 };
 
+// Review found "your topic is Applications" meaningless to a National 5 student
+// -- the SQA area names are how the course is filed, not how anyone talks about
+// it. Showing what the area looks like in the exam paper makes the link concrete.
+const AREA_EXAM_EXAMPLES: Record<string, string> = {
+  applications:
+    "In the exam, this area reads like: “A jacket costing £240 is reduced by 15% in a sale. Work out the sale price.” Fractions, percentages and statistics all sit here.",
+  relationships:
+    "In the exam, this area reads like: “A straight line passes through (2, 5) and (6, 13). Find the equation of the line.” Equations, graphs and trigonometry sit here.",
+  expressions_and_formulae:
+    "In the exam, this area reads like: “Expand and simplify (x + 3)(x − 5).” Surds, indices, brackets and factorising sit here.",
+};
+
 interface PendingState {
   label: string;
   startedAt: number;
@@ -404,6 +416,22 @@ export const StudyFlow = () => {
     setNotice(null);
   };
 
+  // Rendered on the micro-step scene AND on the diagnostic scene: choosing
+  // serve_practice_question jumps straight to the question, and the proof that
+  // Gemma made that call itself would otherwise leave the screen with it.
+  const decisionNote = decision ? (
+    <p className="tool-decision">
+      Gemma called <code>{decision.tool}</code>
+      {typeof decision.tool_args.concept === "string"
+        ? ` with concept "${decision.tool_args.concept}"`
+        : ""}{" "}
+      — {TOOL_LABELS[decision.tool]}
+      {decision.fallback
+        ? ". No tool call came back, so this fell through to a question."
+        : "."}
+    </p>
+  ) : null;
+
   const sceneAnimation = reduceMotion
     ? {}
     : {
@@ -448,12 +476,23 @@ export const StudyFlow = () => {
           <div className="session-kicker">
             <div>
               <p className="eyebrow">
-                Session {String((profile?.streak_count ?? 3) + 1).padStart(2, "0")}
+                Session {String((profile?.streak_count ?? 3) + 1).padStart(2, "0")} ·
+                continuing a saved record
               </p>
               <p>
                 {learnerContext?.name
                   ? `A first move for ${learnerContext.name}`
                   : "Today’s study folio"}
+              </p>
+              {/* Review: "says session 06, I just signed up". The demo opens on a
+                  learner who already has history, which is the whole point -- but
+                  nothing said so, and the number read like a bug. */}
+              <p className="session-provenance">
+                You are picking up an existing learner profile with{" "}
+                {profile?.streak_count ?? 0} previous study{" "}
+                {(profile?.streak_count ?? 0) === 1 ? "day" : "days"} already on
+                it, so today is session{" "}
+                {String((profile?.streak_count ?? 3) + 1).padStart(2, "0")}.
               </p>
             </div>
             <span>
@@ -536,16 +575,25 @@ export const StudyFlow = () => {
                         {classification.one_sentence_reason}
                       </p>
                       {topicRoute?.topic_area_display && (
-                        <p className="selection-proof">
-                          Your topic was matched to{" "}
-                          <strong>{topicRoute.topic_area_display}</strong>, so every
-                          question from here comes from the {topicRoute.concepts.length}{" "}
-                          verified concepts in it
-                          {topicRoute.topic_area_blurb
-                            ? `: ${topicRoute.topic_area_blurb}`
-                            : ""}
-                          .
-                        </p>
+                        <div className="topic-proof">
+                          <p className="selection-proof">
+                            Your topic was matched to{" "}
+                            <strong>{topicRoute.topic_area_display}</strong>, one of
+                            the three areas of the National 5 course, so every
+                            question from here comes from the{" "}
+                            {topicRoute.concepts.length} verified concepts in it
+                            {topicRoute.topic_area_blurb
+                              ? `: ${topicRoute.topic_area_blurb}`
+                              : ""}
+                            .
+                          </p>
+                          {topicRoute.topic_area &&
+                            AREA_EXAM_EXAMPLES[topicRoute.topic_area] && (
+                              <p className="exam-example">
+                                {AREA_EXAM_EXAMPLES[topicRoute.topic_area]}
+                              </p>
+                            )}
+                        </div>
                       )}
                       <div className="first-move">
                         <p className="micro-label">Your first move</p>
@@ -570,7 +618,7 @@ export const StudyFlow = () => {
                           disabled={pending !== null}
                           onClick={() => void regenerateMicroStep()}
                         >
-                          Make it smaller
+                          Simplify it
                         </button>
                       </div>
 
@@ -602,18 +650,7 @@ export const StudyFlow = () => {
                           Let Gemma decide
                         </button>
 
-                        {decision && (
-                          <p className="tool-decision">
-                            Gemma called <code>{decision.tool}</code>
-                            {typeof decision.tool_args.concept === "string"
-                              ? ` with concept "${decision.tool_args.concept}"`
-                              : ""}{" "}
-                            — {TOOL_LABELS[decision.tool]}
-                            {decision.fallback
-                              ? ". No tool call came back, so this fell through to a question."
-                              : "."}
-                          </p>
-                        )}
+                        {decisionNote}
 
                         {progressPanel && (
                           <div className="progress-panel">
@@ -666,8 +703,18 @@ export const StudyFlow = () => {
                         {weakestConcept
                           ? ` at ${formatPercent(weakestConcept[1])}`
                           : ""}
+                        {diagnostic.topic_area_display
+                          ? `, and it sits in ${diagnostic.topic_area_display} on the National 5 course`
+                          : ""}
                         .
                       </p>
+                      {diagnostic.topic_area &&
+                        AREA_EXAM_EXAMPLES[diagnostic.topic_area] && (
+                          <p className="exam-example">
+                            {AREA_EXAM_EXAMPLES[diagnostic.topic_area]}
+                          </p>
+                        )}
+                      {decisionNote}
                       <button
                         className="primary-action"
                         type="button"
@@ -785,6 +832,16 @@ export const StudyFlow = () => {
                         </div>
                       )}
                       <p className="review-explanation">{photoResult.explanation}</p>
+
+                      {/* Review: the feedback showed what went wrong but never
+                          why. The rule comes from steps.CONCEPT_RULES, not the
+                          model -- see the note on schemas.FIND_ERROR. */}
+                      {photoResult.rule && (
+                        <div className="rule-note">
+                          <span>The rule to remember</span>
+                          <p>{photoResult.rule}</p>
+                        </div>
+                      )}
                       <div className="profile-shift">
                         <span>{humaniseConcept(diagnostic.concept_tested)}</span>
                         <strong>

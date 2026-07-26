@@ -395,9 +395,12 @@ button:disabled {
 
 /* Landing page */
 
+/* Review: not enough breathing room between the floating nav island and the
+   top of the hero. The nav sits over the page, so this top value is the only
+   thing holding them apart. */
 .hero-section {
   min-height: 100dvh;
-  padding-block: clamp(5.5rem, 10vw, 9rem) clamp(5rem, 10vw, 8rem);
+  padding-block: clamp(8rem, 13vw, 12rem) clamp(5rem, 10vw, 8rem);
 }
 
 .hero-grid {
@@ -1526,21 +1529,37 @@ button:disabled {
   margin-top: 3.5rem;
 }
 
+/* Review: the first move was set at display size while the sentence under it
+   was body copy, which made the nudge look like a footnote. They carry equal
+   weight -- what to do, and why it is worth doing -- so they are now two
+   paragraphs of the same size, separated by weight alone. */
 .first-move h1 {
-  max-width: 16ch;
-  font-size: clamp(2.7rem, 5.5vw, 5rem);
+  max-width: 52ch;
+  font-family: var(--font-body), system-ui, sans-serif;
+  font-size: 1.12rem;
+  font-weight: 700;
+  line-height: 1.55;
+  letter-spacing: 0;
 }
 
 .first-move > p:last-child {
-  max-width: 55ch;
+  max-width: 52ch;
+  margin-top: 0.7rem;
   color: var(--text-secondary);
+  font-size: 1.12rem;
+  line-height: 1.55;
 }
 
+/* Review flagged the "I did this" and "Read this page" rows as cramped: the
+   buttons sat tight against each other and against the copy above them. */
 .scene-actions,
 .capture-actions {
   display: flex;
-  gap: 0.8rem;
+  margin-top: 1.9rem;
+  gap: 1.1rem;
   align-items: center;
+  flex-wrap: wrap;
+  row-gap: 0.85rem;
 }
 
 .secondary-action {
@@ -1723,6 +1742,122 @@ button:disabled {
   max-width: 16ch;
 }
 
+/* --- Answers to the second review pass ----------------------------------- */
+
+.session-provenance {
+  max-width: 46ch;
+  margin: 0.5rem 0 0;
+  color: var(--text-tertiary);
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
+/* Ties an SQA area name to what it actually looks like in the exam paper. */
+.exam-example {
+  max-width: 58ch;
+  margin: 0.65rem 0 0;
+  padding-left: 0.9rem;
+  border-left: 2px solid var(--verdigris-300);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.6;
+}
+
+.topic-proof {
+  margin-top: 1rem;
+}
+
+.topic-proof .selection-proof {
+  margin-top: 0;
+}
+
+.rule-note {
+  margin-top: 1rem;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--hairline);
+  border-radius: 0.5rem;
+  background: var(--paper-1);
+}
+
+.rule-note {
+  border-color: color-mix(in oklch, var(--verdigris-600) 26%, transparent);
+  background: var(--verdigris-100);
+}
+
+.rule-note > span {
+  color: var(--text-tertiary);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.rule-note > span {
+  color: var(--verdigris-700);
+}
+
+.rule-note p {
+  margin: 0.45rem 0 0;
+  color: var(--text-primary);
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.memory-provenance {
+  margin: 0 0 1.4rem;
+  padding-bottom: 1.2rem;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--text-tertiary);
+  font-size: 0.76rem;
+  line-height: 1.55;
+}
+
+.previous-sessions {
+  margin-top: 1.9rem;
+}
+
+.previous-sessions ul {
+  display: grid;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  gap: 0.9rem;
+  list-style: none;
+}
+
+.previous-sessions li {
+  padding-left: 0.85rem;
+  border-left: 2px solid var(--hairline-strong);
+}
+
+.previous-sessions li div {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.previous-sessions li span {
+  color: var(--text-tertiary);
+  font-size: 0.72rem;
+}
+
+.previous-sessions li strong {
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+}
+
+.previous-sessions li p {
+  margin: 0.3rem 0 0;
+  color: var(--text-secondary);
+  font-size: 0.79rem;
+  font-style: italic;
+  line-height: 1.5;
+}
+
+.memory-toggle-icon {
+  display: inline-grid;
+  place-items: center;
+}
+
 /* --- Gemma's own tool choice, and the closing reflection ------------------ */
 
 .tool-ask {
@@ -1820,11 +1955,13 @@ button:disabled {
   font-weight: 600;
 }
 
+/* Review: the status panel that appears after "Find my first move" sat tight to
+   the content above it and its two lines were crowded together. */
 .model-status {
   display: flex;
-  margin-top: auto;
-  padding: 1rem;
-  gap: 0.9rem;
+  margin-top: 2.2rem;
+  padding: 1.25rem 1.35rem;
+  gap: 1.15rem;
   align-items: center;
   border: 1px solid color-mix(in oklch, var(--verdigris-600) 22%, transparent);
   border-radius: 0.5rem;

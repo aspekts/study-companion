@@ -492,6 +492,9 @@ def answer_photo():
 
     correct = grading.answers_match(extracted, correct_answer)
 
+    # Shown either way: right answers get the rule as reinforcement, wrong ones
+    # get it as the thing to carry into the next question.
+    rule = steps.rule_for(concept)
     if correct:
         error_line, explanation = "none", "Every line follows. That is the method, not luck."
     else:
@@ -529,6 +532,7 @@ def answer_photo():
         "correct": correct,
         "error_line": error_line,
         "explanation": explanation,
+        "rule": rule,
         "concept_understood": correct,
         "transcription": transcription,
         "weak_concepts": p["weak_concepts"],
