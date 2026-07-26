@@ -1,7 +1,7 @@
 # Study Companion — Team Ops (GDG Aberdeen "Build with Gemma")
 
 **Deadline: 6pm today (2026-07-26). Code freeze: 15:45.**
-Last updated: 11:20.
+Last updated: 12:20.
 
 ## Current status — the demo is live and end-to-end working
 
