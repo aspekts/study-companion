@@ -596,6 +596,14 @@ async function gradePhoto() {
       typeof result.explanation !== "string" ||
       typeof result.concept_understood !== "boolean"
     ) throw new Error("The response was incomplete. Please try again.");
+    if (result.status === "unreadable") {
+      // Deliberately not a red error: the learner did nothing wrong, and their
+      // profile is untouched. Ask for a retake without implying a mistake.
+      output.textContent = result.explanation;
+      output.focus();
+      input.value = "";
+      return;
+    }
     const lines = [
       `Read from your page: ${result.transcription}`,
       "",

@@ -126,19 +126,26 @@ def answer_photo():
     correct_answer = request.form["correct_answer"]
     concept = request.form["concept_tested"]
 
+    # The question is deliberately NOT in this prompt. When it was, a photo of a
+    # BLANK page came back with fully invented working ("5x - 4 = 2x + 11 ; 3x =
+    # 15", legible: true) -- the model pattern-completed the question it had been
+    # shown. Without it, a blank page returns "" and legible: false, and
+    # transcription of real working is character-identical. Do not add it back.
     read = gemma.chat_json(
         messages=[gemma.image_message(
             (
-                "This image is a photo of a student's handwritten working. Act as a "
-                "transcriber, not a solver.\n"
-                f"The question they were given was: {question}\n"
-                "Do NOT solve the question yourself. Do NOT write what the answer "
-                "should be. Report ONLY what is physically written, even if it is "
-                "wrong.\n"
+                "You are transcribing a photograph of a page. Report ONLY marks that "
+                "are physically present in the image. Do not infer, complete, or "
+                "correct anything. If the page is blank, or you cannot see "
+                "handwriting, say so and set legible to false -- never invent "
+                "plausible content.\n"
                 "Return JSON with keys:\n"
-                "  transcription: every written line, in order, joined by ' ; '\n"
-                "  extracted_answer: the LAST line of their working, copied exactly "
-                "as written"
+                "  transcription: every written line you can actually see, in order, "
+                "joined by ' ; ', or an empty string if the page is blank\n"
+                "  extracted_answer: the LAST line, copied exactly as written, or an "
+                "empty string\n"
+                "  legible: true only if handwritten working is clearly visible and "
+                "readable"
             ),
             img,
         )],
@@ -146,6 +153,28 @@ def answer_photo():
     )
     transcription = read["transcription"]
     extracted = read["extracted_answer"] or grading.last_line(transcription)
+
+    # Guard before marking. A misread photo scored as "wrong" would blame the
+    # learner for our OCR failure and drop a concept score on phantom evidence,
+    # so an unusable read asks for a retake and leaves the profile untouched.
+    usable, reason = grading.transcription_is_usable(transcription, extracted)
+    if not usable or not read.get("legible", True):
+        detail = reason or "the handwriting could not be made out"
+        return jsonify({
+            "status": "unreadable",
+            "extracted_answer": extracted,
+            "correct": False,
+            "error_line": "none",
+            "explanation": (
+                f"I could not mark this — {detail}. Nothing has been recorded "
+                "against your profile. Try again with the page flat, filling the "
+                "frame, in good light."
+            ),
+            "concept_understood": False,
+            "transcription": transcription,
+            "weak_concepts": db.get_profile(LEARNER)["weak_concepts"],
+        })
+
     correct = grading.answers_match(extracted, correct_answer)
 
     if correct:
@@ -180,6 +209,7 @@ def answer_photo():
     db.adjust_concept(p, concept, correct)
     db.save_profile(p)
     return jsonify({
+        "status": "graded",
         "extracted_answer": extracted,
         "correct": correct,
         "error_line": error_line,

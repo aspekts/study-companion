@@ -103,6 +103,47 @@ def answers_match(extracted: str, correct: str) -> bool:
     return all(_atom_match(x, y) for x, y in zip(a, b))
 
 
+# Phrases the model produces when it cannot actually read the page. Treating any
+# of these as an "answer" would mark a learner wrong for our own OCR failure.
+_ILLEGIBLE_MARKERS = (
+    "unreadable", "illegible", "cannot read", "can't read", "unable to read",
+    "not clear", "unclear", "no working", "nothing written", "blank", "n/a",
+    "not visible", "cannot determine", "no answer",
+)
+
+
+def transcription_is_usable(transcription: str, extracted: str) -> tuple[bool, str]:
+    """Decide whether a transcription is solid enough to mark. Returns (ok, reason).
+
+    A misread photo must NOT flow into answers_match(): it would score as wrong,
+    tell the learner they made a mistake they did not make, and permanently drop
+    the concept confidence on phantom evidence. When in doubt we ask for a
+    retake, which costs 20 seconds; the alternative costs the learner's trust.
+    """
+    text = _norm(transcription)
+    answer = _norm(extracted)
+
+    if not text or not answer:
+        return False, "nothing was read from the photo"
+
+    for marker in _ILLEGIBLE_MARKERS:
+        flat = marker.replace(" ", "")
+        if flat in answer or flat in text:
+            return False, "the handwriting could not be made out"
+
+    # Algebra working always carries a digit or a variable. Prose ("the student
+    # has written some working") carries neither in this normalised form.
+    if not any(c.isdigit() for c in text) and "x" not in text:
+        return False, "no mathematical working was found in the photo"
+
+    # A copied final line is short. Anything long means the model narrated the
+    # image instead of transcribing it, so we cannot trust the extracted answer.
+    if len(answer) > 60:
+        return False, "the final answer could not be identified clearly"
+
+    return True, ""
+
+
 def last_line(transcription: str, fallback: str = "") -> str:
     """Last non-empty line of a ' ; '-joined transcription."""
     parts = [p.strip() for p in str(transcription).split(";") if p.strip()]
@@ -131,6 +172,19 @@ if __name__ == "__main__":
         ("", "x = 5", False),
         ("unreadable", "x = 5", False),
     ]
+    USABLE_CASES = [
+        # (transcription, extracted, expected_usable)
+        ("5x - 4 = 2x + 11 ; 3x = 15 ; x = 5", "x = 5", True),
+        ("2/3 + 1/4 ; 8/12 + 3/12 ; 11/12", "11/12", True),
+        ("", "", False),
+        ("5x - 4 = 2x + 11 ; 3x = 15", "", False),
+        ("the handwriting is unreadable", "unreadable", False),
+        ("5x - 4 = 2x + 11", "I cannot read the final line", False),
+        ("the student has written some working on lined paper", "some working", False),
+        ("3x = 15 ; x = 5", "the student appears to have concluded that x equals five "
+                            "after dividing both sides by three", False),
+    ]
+
     failures = 0
     for extracted, correct, expected in CASES:
         got = answers_match(extracted, correct)
@@ -138,5 +192,15 @@ if __name__ == "__main__":
         if got != expected:
             failures += 1
         print(f"{flag} {extracted!r:24} vs {correct!r:18} -> {got} (expected {expected})")
-    print(f"\n{len(CASES) - failures}/{len(CASES)} passed")
+
+    print()
+    for transcription, extracted, expected in USABLE_CASES:
+        got, reason = transcription_is_usable(transcription, extracted)
+        flag = "ok  " if got == expected else "FAIL"
+        if got != expected:
+            failures += 1
+        print(f"{flag} usable({extracted!r:34}) -> {got}{' — ' + reason if reason else ''}")
+
+    total = len(CASES) + len(USABLE_CASES)
+    print(f"\n{total - failures}/{total} passed")
     raise SystemExit(1 if failures else 0)

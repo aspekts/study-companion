@@ -60,8 +60,12 @@ TRANSCRIBE_PHOTO = {
     "properties": {
         "transcription": {"type": "string"},
         "extracted_answer": {"type": "string"},
+        # Self-reported legibility. The model is a poor judge of whether maths is
+        # CORRECT, but a reasonable judge of whether it can READ the page at all.
+        # Cross-checked against heuristics in grading.transcription_is_usable().
+        "legible": {"type": "boolean"},
     },
-    "required": ["transcription", "extracted_answer"],
+    "required": ["transcription", "extracted_answer", "legible"],
 }
 
 FIND_ERROR = {
