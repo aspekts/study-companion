@@ -12,6 +12,8 @@ Endpoints:
   POST /complete    -> mark micro-step done, bump streak
 """
 import os
+import threading
+
 from flask import Flask, request, jsonify, render_template
 
 import db
@@ -23,6 +25,10 @@ import schemas
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
 db.init_db()
+
+# Preload the model in the background so the first demo click isn't the one that
+# pays Ollama's ~23s cold load. Daemon thread: never blocks startup or shutdown.
+threading.Thread(target=gemma.warm, daemon=True).start()
 
 LEARNER = "demo_user"
 SUBJECT = "GCSE-level algebra"

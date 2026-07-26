@@ -55,6 +55,12 @@ def _validate_json_schema(value: Any, schema: dict[str, Any]) -> None:
 
 NUM_PREDICT = int(os.environ.get("GEMMA_NUM_PREDICT", "200"))
 
+# Ollama evicts an idle model after 5 minutes by default. Reloading gemma4 from
+# disk on this box costs ~23s (measured: same call 27.5s cold vs 4.3s warm), so a
+# five-minute lull before the judges arrive would put that stall in the middle of
+# the demo. Pin the model in RAM for the length of the event instead.
+KEEP_ALIVE = os.environ.get("GEMMA_KEEP_ALIVE", "8h")
+
 
 def chat_json(
     messages: list[dict[str, Any]],
@@ -82,6 +88,7 @@ def chat_json(
         "format": schema,          # JSON schema -> constrained decoding
         "stream": False,
         "think": False,            # kills ~650 thinking tokens; ~9x faster on CPU
+        "keep_alive": KEEP_ALIVE,  # stops a mid-demo idle eviction (~23s reload)
         "options": {
             "temperature": temperature,
             "num_predict": num_predict or NUM_PREDICT,
@@ -109,6 +116,25 @@ def image_message(text: str, image_bytes: bytes) -> dict[str, Any]:
         "content": text,
         "images": [base64.b64encode(image_bytes).decode("ascii")],
     }
+
+
+def warm(model: str | None = None) -> bool:
+    """Load the model into RAM ahead of the first real request.
+
+    Ollama loads a model lazily, so without this the first call after a service
+    restart pays the ~23s load. Sending an empty message list loads the weights
+    without generating anything. Never raises -- a cold start is a slow demo, but
+    a crashed app is no demo.
+    """
+    try:
+        r = requests.post(
+            f"{OLLAMA_URL}/api/chat",
+            json={"model": model or MODEL, "messages": [], "keep_alive": KEEP_ALIVE},
+            timeout=REQUEST_TIMEOUT,
+        )
+        return r.ok
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def health() -> tuple[bool, dict[str, Any]]:
