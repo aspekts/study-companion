@@ -156,6 +156,47 @@ large visual component kit and then restyle its defaults.
   `http://127.0.0.1:3000/api/health` pass.
 - Rollback is one NPM upstream change: `3000 → 8090`.
 
+## What is actually serving the demo (read before debugging anything)
+
+There are **three Flask instances and one Next.js** running at once. Debugging the
+wrong one wastes time — a photo 500 was investigated against port 8090 whose log
+was silent, because the live traffic never goes there.
+
+| Port | Service | Role |
+| --- | --- | --- |
+| 3002 | `study-companion-next` | **LIVE** — Next.js, what NPM serves |
+| 8093 | `study-companion-api-release` | **LIVE** — Flask backing the Next app |
+| 8092 | `study-companion-release` | old release `b8391f9`, rollback only |
+| 8090 | `study-companion` | dev Flask from `~/study-companion`, not public |
+
+Public path: Cloudflare → NPM (`/data/nginx/custom/http.conf`) → `127.0.0.1:3002`
+→ Next rewrites `/api/*` → `127.0.0.1:8093`.
+
+Releases are per-commit checkouts in `~/study-companion-releases/<sha>/`. **A
+`git push` does not deploy.** A new release needs a checkout, `npm run build` in
+`frontend/`, and a restart of the two release services.
+
+```bash
+# which log matters
+sudo journalctl -u study-companion-next -f        # proxy + frontend errors
+sudo journalctl -u study-companion-api-release -f # model + grading errors
+sudo docker exec nginx_proxy_manager tail -f /data/logs/study-companion_error.log
+```
+
+### Timeouts — do not lower these
+
+Photo grading is a genuine 30–70s CPU inference; the public path measures ~31s.
+Three separate layers can cut it off, and each has been raised past it:
+
+- **Next rewrite proxy**: default **30s**. This caused a 500 on photo upload
+  (`socket hang up`, ECONNRESET) while Flask answered 200 forty seconds later —
+  the learner saw a failure for work that had succeeded. Now `proxyTimeout`
+  185s in `frontend/next.config.ts`. Requires a rebuild to take effect.
+- **Nginx**: global default 90s, raised to 300s for this host. A 72s request had
+  only 18s of headroom.
+- **Flask → Ollama**: `GEMMA_TIMEOUT=180`. Deliberately the *shortest* of the
+  three, so the backend is what decides to give up, never the proxy.
+
 ## Commands (run from repo root)
 ```bash
 # inspect/restart the hosted service
