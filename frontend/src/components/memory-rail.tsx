@@ -9,6 +9,9 @@ interface MemoryRailProps {
   changedConcept?: string;
   previousConfidence?: number;
   collapseKey?: string;
+  /** Concept key -> the question bank's own display name, when a topic is routed. */
+  conceptLabels?: Record<string, string>;
+  topicLabel?: string | null;
 }
 
 const MemoryContent = ({
@@ -16,6 +19,8 @@ const MemoryContent = ({
   profileLoading,
   changedConcept,
   previousConfidence,
+  conceptLabels,
+  topicLabel,
 }: MemoryRailProps) => {
   if (profileLoading) {
     return (
@@ -40,12 +45,15 @@ const MemoryContent = ({
   const concepts = Object.entries(profile.weak_concepts).sort(
     ([, first], [, second]) => first - second,
   );
+  const conceptName = (concept: string): string =>
+    conceptLabels?.[concept] ?? humaniseConcept(concept);
 
   return (
     <>
       <div className="memory-lead">
         <p className="micro-label">Current task</p>
         <p>{profile.current_task || "Not chosen yet"}</p>
+        {topicLabel && <p className="memory-topic">Topic: {topicLabel}</p>}
       </div>
       <dl className="memory-facts">
         <div>
@@ -72,13 +80,13 @@ const MemoryContent = ({
           return (
             <div className={changed ? "confidence-row changed" : "confidence-row"} key={concept}>
               <div>
-                <span>{humaniseConcept(concept)}</span>
+                <span>{conceptName(concept)}</span>
                 <strong>{formatPercent(confidence)}</strong>
               </div>
               <div
                 className="confidence-track"
                 role="meter"
-                aria-label={`${humaniseConcept(concept)} confidence`}
+                aria-label={`${conceptName(concept)} confidence`}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.round(confidence * 100)}

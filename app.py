@@ -6,6 +6,7 @@ Endpoints:
   GET  /health      -> Ollama + model check
   GET  /profile     -> current learner profile (for the reflection screen)
   POST /checkin     -> classify avoidance type from free text
+  POST /topic       -> route free-text topic to an SQA area, seed its concepts
   GET  /next-step   -> micro-step + nudge, conditioned on profile
   POST /diagnostic  -> one question targeting weakest concept
   POST /answer-photo-> multimodal grade of a handwritten answer photo
@@ -33,7 +34,7 @@ db.init_db()
 threading.Thread(target=gemma.warm, daemon=True).start()
 
 LEARNER = "demo_user"
-SUBJECT = "GCSE-level algebra"
+SUBJECT = "National 5 Maths"
 
 ALLOWED_IMAGES = {
     ".jpg": ("image/jpeg", "jpeg"),
@@ -121,22 +122,116 @@ def checkin():
     return jsonify(result)
 
 
-@app.get("/next-step")
-def next_step():
-    p = db.get_profile(LEARNER)
-    last_type = p["avoidance_history"][-1]["type"] if p["avoidance_history"] else "task_aversion"
-    weak = sorted(p["weak_concepts"].items(), key=lambda kv: kv[1])[:3]
-    weak_str = ", ".join(f"{k} ({v})" for k, v in weak)
+def _area_menu():
+    """The routing options, written out for the model: area, blurb, concepts."""
+    lines = []
+    for area, meta in questions.TOPIC_AREAS.items():
+        covered = ", ".join(
+            questions.display_name(c).lower() for c in questions.concepts_for_area(area)
+        )
+        lines.append(f"- {area}: {meta['display']} -- {meta['blurb']}. Concepts: {covered}.")
+    return "\n".join(lines)
+
+
+def _topic_summary(profile):
+    """What the learner's routed topic will actually cover, for the UI."""
+    area = profile.get("topic_area")
+    meta = questions.TOPIC_AREAS.get(area)
+    return {
+        "topic_area": area,
+        "topic_area_display": meta["display"] if meta else None,
+        "topic_area_blurb": meta["blurb"] if meta else None,
+        "concepts": [
+            {"concept": c, "display": questions.display_name(c)}
+            for c in profile["weak_concepts"]
+        ],
+    }
+
+
+@app.post("/topic")
+def topic():
+    """Route free text ('stats homework') to one verified SQA area.
+
+    This is the only place the model gets to make a decision about the maths,
+    and it is a classification into a fixed enum -- the thing it is reliably
+    good at. It cannot name a topic the bank has no questions for, and it is
+    never asked for an answer. Everything the learner is served afterwards is
+    drawn from questions.py for the area chosen here.
+    """
+    if not request.is_json:
+        return _json_error("Send the topic as JSON and try again.", 400)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return _json_error("Send a valid JSON topic and try again.", 400)
+
+    raw_text = data.get("raw_text") or data.get("current_task")
+    if not isinstance(raw_text, str) or not raw_text.strip():
+        return _json_error("Tell me what you are working on and try again.", 400)
+    raw_text = raw_text.strip()
+    if len(raw_text) > 1000:
+        return _json_error("Keep the topic to 1000 characters or fewer.", 400)
 
     result = gemma.chat_json(
         messages=[{
             "role": "user",
             "content": (
-                f"Learner's avoidance type is {last_type}. Their recent weak concepts "
-                f"are {weak_str}. Their task is {p['current_task']}. Generate ONE tiny "
-                "first step (under 2 minutes of effort) sized specifically to overcome "
-                f"{last_type}, and one short, non-generic sentence of encouragement that "
-                "references their actual pattern if relevant. Return JSON with keys: "
+                f"A National 5 Maths learner said they are working on: '{raw_text}'.\n"
+                f"Route them to ONE topic area:\n{_area_menu()}\n\n"
+                "Choose the area that best covers what they described, and the single "
+                "concept within it that their words point at most directly. If they are "
+                "vague, choose the area their wording is closest to. Return JSON with "
+                "keys: topic_area, focus_concept, one_sentence_reason."
+            ),
+        }],
+        schema=schemas.TOPIC_ROUTE,
+    )
+
+    # Constrained decoding already limits these to the bank's keys; re-check
+    # anyway, because a topic we cannot serve questions for would break the
+    # diagnostic rather than the routing, several screens later.
+    area = result.get("topic_area")
+    if area not in questions.TOPIC_AREAS:
+        area = questions.DEFAULT_AREA
+    focus = result.get("focus_concept")
+    if questions.area_of(focus) != area:
+        focus = None
+
+    p = db.get_profile(LEARNER)
+    p["current_task"] = raw_text
+    db.set_topic(p, area, focus)
+    db.save_profile(p)
+
+    return jsonify({
+        **_topic_summary(p),
+        "focus_concept": focus,
+        "one_sentence_reason": result.get("one_sentence_reason", ""),
+        "current_task": p["current_task"],
+        "weak_concepts": p["weak_concepts"],
+    })
+
+
+@app.get("/next-step")
+def next_step():
+    p = db.get_profile(LEARNER)
+    last_type = p["avoidance_history"][-1]["type"] if p["avoidance_history"] else "task_aversion"
+    weak = sorted(p["weak_concepts"].items(), key=lambda kv: kv[1])[:3]
+    weak_str = ", ".join(f"{questions.display_name(k)} ({v})" for k, v in weak)
+
+    area = questions.TOPIC_AREAS.get(p.get("topic_area"))
+    topic_str = (f"They are working through {area['display']} ({area['blurb']}). "
+                 if area else "")
+
+    result = gemma.chat_json(
+        messages=[{
+            "role": "user",
+            "content": (
+                f"Learner's avoidance type is {last_type}. {topic_str}"
+                f"Their recent weak concepts are {weak_str}. Their task is "
+                f"{p['current_task']}. Generate ONE tiny first step (under 2 minutes "
+                f"of effort) sized specifically to overcome {last_type} and pointed at "
+                "the topic above, and one short, non-generic sentence of encouragement "
+                "that references their actual pattern if relevant. Write any maths in "
+                "plain text -- no LaTeX, no dollar signs. Return JSON with keys: "
                 "micro_step, nudge_text."
             ),
         }],
@@ -153,7 +248,10 @@ def diagnostic():
     p = db.get_profile(LEARNER)
     concept = db.lowest_confidence_concept(p)
     try:
-        result = questions.get_question(concept)
+        # `seen` is the learner's own history, so coming back a second time asks
+        # a different question about the same weak concept rather than the one
+        # they have just worked through.
+        result = questions.get_question(concept, seen=p.get("seen_questions", ()))
     except Exception:  # noqa: BLE001
         app.logger.exception("Diagnostic question lookup failed")
         return _json_error("Could not choose a diagnostic question. Try again.", 500)
@@ -164,6 +262,8 @@ def diagnostic():
     ):
         app.logger.error("Diagnostic question lookup returned an incomplete result")
         return _json_error("Could not choose a diagnostic question. Try again.", 500)
+    db.mark_seen(p, result.get("question_id"))
+    db.save_profile(p)
     return jsonify(result)
 
 

@@ -21,6 +21,8 @@ export const ProfileSchema = z.object({
   streak_count: z.number().int().nonnegative(),
   last_completed_at: z.string().nullable(),
   current_task: z.string().nullable(),
+  topic_area: z.string().nullable().optional(),
+  seen_questions: z.array(z.string()).optional(),
 });
 
 export const CheckInSchema = z.object({
@@ -34,10 +36,29 @@ export const MicroStepSchema = z.object({
   nudge_text: z.string(),
 });
 
+// What the learner typed, routed to one SQA topic area. The concepts listed
+// back are exactly what the bank can serve for that area, so the UI can show
+// what the session will cover without guessing.
+export const TopicRouteSchema = z.object({
+  topic_area: z.string().nullable(),
+  topic_area_display: z.string().nullable(),
+  topic_area_blurb: z.string().nullable(),
+  concepts: z.array(z.object({ concept: z.string(), display: z.string() })),
+  focus_concept: z.string().nullable(),
+  one_sentence_reason: z.string(),
+  current_task: z.string().nullable(),
+  weak_concepts: z.record(z.string(), z.number()),
+});
+
 export const DiagnosticSchema = z.object({
   question: z.string(),
   concept_tested: z.string(),
   correct_answer: z.string(),
+  // Added with the National 5 bank; optional so a rolled-back backend still parses.
+  concept_display: z.string().optional(),
+  topic_area: z.string().optional(),
+  topic_area_display: z.string().optional(),
+  question_id: z.string().optional(),
 });
 
 export const PhotoResultSchema = z.object({
@@ -64,6 +85,7 @@ export type LearnerProfile = z.infer<typeof ProfileSchema>;
 export type CheckInResult = z.infer<typeof CheckInSchema>;
 export type MicroStepResult = z.infer<typeof MicroStepSchema>;
 export type DiagnosticResult = z.infer<typeof DiagnosticSchema>;
+export type TopicRoute = z.infer<typeof TopicRouteSchema>;
 export type PhotoResult = z.infer<typeof PhotoResultSchema>;
 export type CompleteResult = z.infer<typeof CompleteSchema>;
 

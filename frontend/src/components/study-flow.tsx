@@ -26,11 +26,13 @@ import {
   MicroStepSchema,
   PhotoResultSchema,
   ProfileSchema,
+  TopicRouteSchema,
   type CheckInResult,
   type DiagnosticResult,
   type LearnerProfile,
   type MicroStepResult,
   type PhotoResult,
+  type TopicRoute,
 } from "@/lib/api";
 import { AVOIDANCE_LABELS, formatPercent, humaniseConcept } from "@/lib/labels";
 import { readLearnerContext, type LearnerContext } from "@/lib/learner-context";
@@ -78,6 +80,7 @@ export const StudyFlow = () => {
   const [task, setTask] = useState("");
   const [checkInText, setCheckInText] = useState("");
   const [classification, setClassification] = useState<CheckInResult | null>(null);
+  const [topicRoute, setTopicRoute] = useState<TopicRoute | null>(null);
   const [microStep, setMicroStep] = useState<MicroStepResult | null>(null);
   const [diagnostic, setDiagnostic] = useState<DiagnosticResult | null>(null);
   const [photoResult, setPhotoResult] = useState<PhotoResult | null>(null);
@@ -144,6 +147,16 @@ export const StudyFlow = () => {
     )[0];
   }, [profile]);
 
+  // Display names come from the question bank, so the rail reads "Spread and
+  // quartiles" rather than a de-underscored key.
+  const conceptLabels = useMemo(() => {
+    const labels: Record<string, string> = {};
+    for (const entry of topicRoute?.concepts ?? []) {
+      labels[entry.concept] = entry.display;
+    }
+    return labels;
+  }, [topicRoute]);
+
   const beginPending = (label: string): void => {
     setNotice(null);
     setElapsed(0);
@@ -158,13 +171,36 @@ export const StudyFlow = () => {
       return;
     }
 
-    beginPending("Gemma is reading the pattern — usually 9–14 seconds");
+    const trimmedTask = task.trim();
+    // Route the topic before anything else: the check-in and the first move are
+    // both conditioned on it, and the diagnostic afterwards draws only from the
+    // verified concepts this returns. Skipped when the task has not changed, so
+    // a second check-in on the same work does not pay for the same routing.
+    const alreadyRouted =
+      Boolean(profile?.topic_area) && trimmedTask === profile?.current_task;
+
+    beginPending(
+      alreadyRouted
+        ? "Gemma is reading the pattern — usually 9–14 seconds"
+        : "Gemma is matching your topic to the question bank — usually 12–18 seconds",
+    );
     try {
+      if (!alreadyRouted) {
+        const route = await apiRequest("/topic", TopicRouteSchema, {
+          method: "POST",
+          body: JSON.stringify({ raw_text: trimmedTask }),
+        });
+        setTopicRoute(route);
+        setPending({
+          label: "Topic matched. Reading the pattern — usually 9–14 seconds",
+          startedAt: Date.now(),
+        });
+      }
       const result = await apiRequest("/checkin", CheckInSchema, {
         method: "POST",
         body: JSON.stringify({
           raw_text: checkInText.trim(),
-          current_task: task.trim(),
+          current_task: trimmedTask,
         }),
       });
       setClassification(result);
@@ -323,6 +359,8 @@ export const StudyFlow = () => {
           changedConcept={changedConcept}
           previousConfidence={previousConfidence}
           collapseKey={stage}
+          conceptLabels={conceptLabels}
+          topicLabel={topicRoute?.topic_area_display ?? null}
         />
 
         <section
@@ -420,6 +458,18 @@ export const StudyFlow = () => {
                       <p className="classification-reason">
                         {classification.one_sentence_reason}
                       </p>
+                      {topicRoute?.topic_area_display && (
+                        <p className="selection-proof">
+                          Your topic was matched to{" "}
+                          <strong>{topicRoute.topic_area_display}</strong>, so every
+                          question from here comes from the {topicRoute.concepts.length}{" "}
+                          verified concepts in it
+                          {topicRoute.topic_area_blurb
+                            ? `: ${topicRoute.topic_area_blurb}`
+                            : ""}
+                          .
+                        </p>
+                      )}
                       <div className="first-move">
                         <p className="micro-label">Your first move</p>
                         <h1 id="folio-title">{microStep.micro_step}</h1>
@@ -452,7 +502,11 @@ export const StudyFlow = () => {
                   {stage === "diagnostic" && diagnostic && (
                     <div className="scene-content diagnostic-scene">
                       <p className="micro-label">
-                        {humaniseConcept(diagnostic.concept_tested)}
+                        {diagnostic.topic_area_display
+                          ? `${diagnostic.topic_area_display} — `
+                          : ""}
+                        {diagnostic.concept_display ??
+                          humaniseConcept(diagnostic.concept_tested)}
                       </p>
                       <h1 id="folio-title">{diagnostic.question}</h1>
                       <div className="paper-instruction">
@@ -464,7 +518,10 @@ export const StudyFlow = () => {
                       </div>
                       <p className="selection-proof">
                         Selected because{" "}
-                        <strong>{humaniseConcept(diagnostic.concept_tested)}</strong>{" "}
+                        <strong>
+                          {diagnostic.concept_display ??
+                            humaniseConcept(diagnostic.concept_tested)}
+                        </strong>{" "}
                         is currently the lowest-confidence concept
                         {weakestConcept
                           ? ` at ${formatPercent(weakestConcept[1])}`

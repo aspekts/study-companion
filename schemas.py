@@ -1,17 +1,16 @@
 """JSON schemas passed to Ollama's `format` param for constrained decoding.
 
 Kept deliberately simple/flat -- simple schemas are the most reliable per the PRD.
-The concept list is hardcoded to one subject (GCSE algebra) for the demo.
-"""
 
-CONCEPTS = [
-    "linear_equations",
-    "fractions",
-    "factorising",
-    "simultaneous_equations",
-    "indices",
-    "expanding_brackets",
-]
+Every list of concepts and topic areas is DERIVED from questions.py, never
+retyped here. The enum is what stops the model inventing a topic we hold no
+verified questions for: it can only ever route the learner to something the
+bank can actually serve.
+"""
+import questions
+
+CONCEPTS = questions.all_concepts()
+TOPIC_AREAS = list(questions.TOPIC_AREAS)
 
 AVOIDANCE_TYPES = [
     "overwhelm",
@@ -29,6 +28,21 @@ CLASSIFY_AVOIDANCE = {
         "one_sentence_reason": {"type": "string"},
     },
     "required": ["type", "confidence", "one_sentence_reason"],
+}
+
+# "Gemma routes, the bank guarantees." The learner types what they are actually
+# working on ("stats homework, mean and median"); this is the one judgement in
+# the whole loop we hand to the model, because semantic classification into a
+# fixed enum is what it is genuinely reliable at. It cannot pick an area or a
+# concept that is not in the bank, and it is never asked for an ANSWER.
+TOPIC_ROUTE = {
+    "type": "object",
+    "properties": {
+        "topic_area": {"type": "string", "enum": TOPIC_AREAS},
+        "focus_concept": {"type": "string", "enum": CONCEPTS},
+        "one_sentence_reason": {"type": "string"},
+    },
+    "required": ["topic_area", "focus_concept", "one_sentence_reason"],
 }
 
 MICRO_STEP = {

@@ -1255,11 +1255,19 @@ button:disabled {
   border-bottom: 1px solid var(--hairline);
 }
 
-.memory-lead > p:last-child {
+/* The task line specifically -- not :last-child, which would hand the display
+   face to the routed-topic line underneath it. */
+.memory-lead > p.micro-label + p {
   margin: 0.45rem 0 0;
   font-family: var(--font-display), serif;
   font-size: 1.3rem;
   font-weight: 570;
+}
+
+.memory-topic {
+  margin: 0.35rem 0 0;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
 }
 
 .memory-facts {
