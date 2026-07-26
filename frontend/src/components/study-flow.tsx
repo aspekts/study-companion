@@ -1,0 +1,697 @@
+"use client";
+
+import {
+  ArrowCounterClockwise,
+  ArrowLeft,
+  ArrowUpRight,
+  Camera,
+  Check,
+  FileImage,
+  PencilSimpleLine,
+} from "@phosphor-icons/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import Image from "next/image";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { BrandMark } from "@/components/brand-mark";
+import { FolioShell } from "@/components/folio-shell";
+import { MemoryRail } from "@/components/memory-rail";
+import {
+  apiRequest,
+  CheckInSchema,
+  CompleteSchema,
+  DiagnosticSchema,
+  errorMessage,
+  MicroStepSchema,
+  PhotoResultSchema,
+  ProfileSchema,
+  type CheckInResult,
+  type DiagnosticResult,
+  type LearnerProfile,
+  type MicroStepResult,
+  type PhotoResult,
+} from "@/lib/api";
+import { AVOIDANCE_LABELS, formatPercent, humaniseConcept } from "@/lib/labels";
+import { readLearnerContext, type LearnerContext } from "@/lib/learner-context";
+
+type StudyStage =
+  | "check-in"
+  | "micro-step"
+  | "diagnostic"
+  | "photo"
+  | "review"
+  | "complete";
+
+const STAGE_ORDER: ReadonlyArray<StudyStage> = [
+  "check-in",
+  "micro-step",
+  "diagnostic",
+  "photo",
+  "review",
+  "complete",
+];
+
+const STAGE_LABELS: Record<StudyStage, string> = {
+  "check-in": "Check-in",
+  "micro-step": "First move",
+  diagnostic: "Paper check",
+  photo: "Photograph",
+  review: "Review",
+  complete: "Reflection",
+};
+
+interface PendingState {
+  label: string;
+  startedAt: number;
+}
+
+export const StudyFlow = () => {
+  const reduceMotion = useReducedMotion();
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const libraryInputRef = useRef<HTMLInputElement>(null);
+  const workspaceRef = useRef<HTMLElement>(null);
+  const [learnerContext, setLearnerContext] = useState<LearnerContext | null>(null);
+  const [profile, setProfile] = useState<LearnerProfile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [stage, setStage] = useState<StudyStage>("check-in");
+  const [task, setTask] = useState("");
+  const [checkInText, setCheckInText] = useState("");
+  const [classification, setClassification] = useState<CheckInResult | null>(null);
+  const [microStep, setMicroStep] = useState<MicroStepResult | null>(null);
+  const [diagnostic, setDiagnostic] = useState<DiagnosticResult | null>(null);
+  const [photoResult, setPhotoResult] = useState<PhotoResult | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingState | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [changedConcept, setChangedConcept] = useState<string | undefined>();
+  const [previousConfidence, setPreviousConfidence] = useState<number | undefined>();
+
+  const loadProfile = async (): Promise<LearnerProfile> => {
+    const nextProfile = await apiRequest("/profile", ProfileSchema, {
+      cache: "no-store",
+    });
+    setProfile(nextProfile);
+    return nextProfile;
+  };
+
+  useEffect(() => {
+    void Promise.resolve(readLearnerContext())
+      .then(async (context: LearnerContext | null) => {
+        const nextProfile = await loadProfile();
+        return { context, nextProfile };
+      })
+      .then(({ context, nextProfile }) => {
+        setLearnerContext(context);
+        setTask(context?.task || nextProfile.current_task || "");
+        setCheckInText(context?.checkInSeed || "");
+      })
+      .catch((error: unknown) => setNotice(errorMessage(error)))
+      .finally(() => setProfileLoading(false));
+  }, []);
+
+  useEffect(() => {
+    if (!pending) return;
+    const updateElapsed = (): void => {
+      setElapsed(Math.floor((Date.now() - pending.startedAt) / 1000));
+    };
+    const timer = window.setInterval(updateElapsed, 1000);
+    return () => window.clearInterval(timer);
+  }, [pending]);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  useEffect(() => {
+    if (stage === "check-in" || window.innerWidth >= 768) return;
+    workspaceRef.current?.scrollIntoView({
+      behavior: reduceMotion ? "auto" : "smooth",
+      block: "start",
+    });
+  }, [reduceMotion, stage]);
+
+  const stageIndex = STAGE_ORDER.indexOf(stage);
+  const completedStages = STAGE_ORDER.slice(0, stageIndex);
+  const weakestConcept = useMemo(() => {
+    if (!profile) return null;
+    return Object.entries(profile.weak_concepts).sort(
+      ([, first], [, second]) => first - second,
+    )[0];
+  }, [profile]);
+
+  const beginPending = (label: string): void => {
+    setNotice(null);
+    setElapsed(0);
+    setPending({ label, startedAt: Date.now() });
+  };
+
+  const finishPending = (): void => setPending(null);
+
+  const submitCheckIn = async (): Promise<void> => {
+    if (!task.trim() || !checkInText.trim()) {
+      setNotice("Name the task and add a short, honest check-in first.");
+      return;
+    }
+
+    beginPending("Gemma is reading the pattern — usually 9–14 seconds");
+    try {
+      const result = await apiRequest("/checkin", CheckInSchema, {
+        method: "POST",
+        body: JSON.stringify({
+          raw_text: checkInText.trim(),
+          current_task: task.trim(),
+        }),
+      });
+      setClassification(result);
+      setPending({
+        label: "Pattern found. Sizing one first move — usually 9–14 seconds",
+        startedAt: Date.now(),
+      });
+      const nextMove = await apiRequest("/next-step", MicroStepSchema);
+      setMicroStep(nextMove);
+      await loadProfile();
+      setStage("micro-step");
+    } catch (error: unknown) {
+      setNotice(errorMessage(error));
+    } finally {
+      finishPending();
+    }
+  };
+
+  const regenerateMicroStep = async (): Promise<void> => {
+    beginPending("Making the first move smaller");
+    try {
+      setMicroStep(await apiRequest("/next-step", MicroStepSchema));
+    } catch (error: unknown) {
+      setNotice(errorMessage(error));
+    } finally {
+      finishPending();
+    }
+  };
+
+  const chooseDiagnostic = async (): Promise<void> => {
+    beginPending("Choosing a verified question from your weakest concept");
+    try {
+      const result = await apiRequest("/diagnostic", DiagnosticSchema, {
+        method: "POST",
+        body: "{}",
+      });
+      setDiagnostic(result);
+      setStage("diagnostic");
+    } catch (error: unknown) {
+      setNotice(errorMessage(error));
+    } finally {
+      finishPending();
+    }
+  };
+
+  const selectPhoto = (file: File | undefined): void => {
+    if (!file) return;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setSelectedFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
+    setPhotoResult(null);
+    setNotice(null);
+  };
+
+  const gradePhoto = async (): Promise<void> => {
+    if (!selectedFile || !diagnostic) {
+      setNotice("Choose a clear photograph of your working first.");
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("image", selectedFile);
+    formData.append("question", diagnostic.question);
+    formData.append("correct_answer", diagnostic.correct_answer);
+    formData.append("concept_tested", diagnostic.concept_tested);
+
+    beginPending("Gemma is reading the page — usually about 25 seconds");
+    try {
+      const result = await apiRequest("/answer-photo", PhotoResultSchema, {
+        method: "POST",
+        body: formData,
+        timeoutMs: 200_000,
+      });
+      setPhotoResult(result);
+
+      if (result.status === "unreadable") {
+        setNotice(result.explanation);
+        return;
+      }
+
+      const before = profile?.weak_concepts[diagnostic.concept_tested];
+      setPreviousConfidence(before);
+      setChangedConcept(diagnostic.concept_tested);
+      if (profile) {
+        setProfile({
+          ...profile,
+          weak_concepts: result.weak_concepts,
+        });
+      }
+      setStage("review");
+    } catch (error: unknown) {
+      setNotice(errorMessage(error));
+    } finally {
+      finishPending();
+    }
+  };
+
+  const completeSession = async (): Promise<void> => {
+    beginPending("Adding this study day to your record");
+    try {
+      await apiRequest("/complete", CompleteSchema, {
+        method: "POST",
+        body: "{}",
+      });
+      await loadProfile();
+      setStage("complete");
+    } catch (error: unknown) {
+      setNotice(errorMessage(error));
+    } finally {
+      finishPending();
+    }
+  };
+
+  const resetFrontendSession = (): void => {
+    setStage("check-in");
+    setClassification(null);
+    setMicroStep(null);
+    setDiagnostic(null);
+    setPhotoResult(null);
+    setSelectedFile(null);
+    setPreviewUrl(null);
+    setChangedConcept(undefined);
+    setPreviousConfidence(undefined);
+    setNotice(null);
+  };
+
+  const sceneAnimation = reduceMotion
+    ? {}
+    : {
+        initial: { opacity: 0, y: 24 },
+        animate: { opacity: 1, y: 0 },
+        exit: { opacity: 0, y: -16 },
+        transition: { duration: 0.55, ease: [0.16, 1, 0.3, 1] as const },
+      };
+
+  return (
+    <main className="study-page">
+      <header className="session-header">
+        <BrandMark />
+        <div className="session-meta">
+          <span className="model-ready">
+            <span aria-hidden="true" />
+            Gemma 4 ready
+          </span>
+          <button className="reset-action" type="button" onClick={resetFrontendSession}>
+            <ArrowCounterClockwise size={16} weight="light" aria-hidden="true" />
+            Reset view
+          </button>
+        </div>
+      </header>
+
+      <div className="study-layout">
+        <MemoryRail
+          profile={profile}
+          profileLoading={profileLoading}
+          changedConcept={changedConcept}
+          previousConfidence={previousConfidence}
+          collapseKey={stage}
+        />
+
+        <section
+          className="study-workspace"
+          aria-labelledby="folio-title"
+          ref={workspaceRef}
+        >
+          <div className="session-kicker">
+            <div>
+              <p className="eyebrow">
+                Session {String((profile?.streak_count ?? 3) + 1).padStart(2, "0")}
+              </p>
+              <p>
+                {learnerContext?.name
+                  ? `A first move for ${learnerContext.name}`
+                  : "Today’s study folio"}
+              </p>
+            </div>
+            <span>
+              0{stageIndex + 1} / 0{STAGE_ORDER.length}
+            </span>
+          </div>
+
+          {completedStages.length > 0 && (
+            <ol className="session-ledger" aria-label="Completed study stages">
+              {completedStages.map((completedStage, index: number) => (
+                <li key={completedStage}>
+                  <span>0{index + 1}</span>
+                  <span>{STAGE_LABELS[completedStage]}</span>
+                  <Check size={15} weight="bold" aria-label="Complete" />
+                </li>
+              ))}
+            </ol>
+          )}
+
+          <FolioShell className="active-study-folio">
+            <div className="study-scene">
+              <AnimatePresence mode="wait">
+                <motion.div key={stage} {...sceneAnimation}>
+                  {stage === "check-in" && (
+                    <div className="scene-content">
+                      <p className="micro-label">Check-in</p>
+                      <h1 id="folio-title">Let’s make starting smaller.</h1>
+                      <p className="scene-intro">
+                        Say what the work is and what is happening around it.
+                        Honesty is more useful than motivation here.
+                      </p>
+                      <div className="checkin-fields">
+                        <label>
+                          <span>What are you working on?</span>
+                          <input
+                            value={task}
+                            onChange={(event) => setTask(event.target.value)}
+                            maxLength={160}
+                          />
+                        </label>
+                        <label>
+                          <span>What is getting in the way right now?</span>
+                          <textarea
+                            value={checkInText}
+                            onChange={(event) => setCheckInText(event.target.value)}
+                            maxLength={1000}
+                            placeholder="Write it as you would say it to someone you trust."
+                          />
+                        </label>
+                      </div>
+                      {learnerContext && (
+                        <p className="memory-cue">
+                          You chose <strong>{learnerContext.blockerLabel.toLowerCase()}</strong>{" "}
+                          as a familiar starting pattern. Change the words above
+                          if today feels different.
+                        </p>
+                      )}
+                      <button
+                        className="primary-action"
+                        type="button"
+                        disabled={pending !== null}
+                        onClick={() => void submitCheckIn()}
+                      >
+                        Find my first move
+                        <span className="button-island" aria-hidden="true">
+                          <ArrowUpRight size={18} weight="light" />
+                        </span>
+                      </button>
+                    </div>
+                  )}
+
+                  {stage === "micro-step" && classification && microStep && (
+                    <div className="scene-content">
+                      <p className="micro-label">Pattern noticed</p>
+                      <div className="classification-note">
+                        <span>{AVOIDANCE_LABELS[classification.type]}</span>
+                        <span>{Math.round(classification.confidence * 100)}% signal</span>
+                      </div>
+                      <p className="classification-reason">
+                        {classification.one_sentence_reason}
+                      </p>
+                      <div className="first-move">
+                        <p className="micro-label">Your first move</p>
+                        <h1 id="folio-title">{microStep.micro_step}</h1>
+                        <p>{microStep.nudge_text}</p>
+                      </div>
+                      <div className="scene-actions">
+                        <button
+                          className="primary-action"
+                          type="button"
+                          disabled={pending !== null}
+                          onClick={() => void chooseDiagnostic()}
+                        >
+                          I did this
+                          <span className="button-island" aria-hidden="true">
+                            <Check size={18} weight="bold" />
+                          </span>
+                        </button>
+                        <button
+                          className="secondary-action"
+                          type="button"
+                          disabled={pending !== null}
+                          onClick={() => void regenerateMicroStep()}
+                        >
+                          Make it smaller
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {stage === "diagnostic" && diagnostic && (
+                    <div className="scene-content diagnostic-scene">
+                      <p className="micro-label">
+                        {humaniseConcept(diagnostic.concept_tested)}
+                      </p>
+                      <h1 id="folio-title">{diagnostic.question}</h1>
+                      <div className="paper-instruction">
+                        <PencilSimpleLine size={22} weight="light" aria-hidden="true" />
+                        <p>
+                          Work this on paper. Include every line; it should take
+                          under three minutes.
+                        </p>
+                      </div>
+                      <p className="selection-proof">
+                        Selected because{" "}
+                        <strong>{humaniseConcept(diagnostic.concept_tested)}</strong>{" "}
+                        is currently the lowest-confidence concept
+                        {weakestConcept
+                          ? ` at ${formatPercent(weakestConcept[1])}`
+                          : ""}
+                        .
+                      </p>
+                      <button
+                        className="primary-action"
+                        type="button"
+                        onClick={() => setStage("photo")}
+                      >
+                        Photograph my working
+                        <span className="button-island" aria-hidden="true">
+                          <Camera size={18} weight="light" />
+                        </span>
+                      </button>
+                    </div>
+                  )}
+
+                  {stage === "photo" && diagnostic && (
+                    <div className="scene-content photo-scene">
+                      <p className="micro-label">Your working</p>
+                      <h1 id="folio-title">
+                        {selectedFile ? "Check the whole page is visible." : "Take a clear photograph."}
+                      </h1>
+                      <p className="scene-intro">
+                        Keep the page flat, fill the frame, and include every
+                        line. An unreadable photo never changes your profile.
+                      </p>
+
+                      {previewUrl ? (
+                        <div className="photo-preview">
+                          <Image
+                            src={previewUrl}
+                            alt="Selected photograph of handwritten working"
+                            width={960}
+                            height={720}
+                            unoptimized
+                          />
+                          <button
+                            type="button"
+                            onClick={() => cameraInputRef.current?.click()}
+                          >
+                            Retake
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="capture-well">
+                          <Camera size={34} weight="light" aria-hidden="true" />
+                          <p>Handwriting and every calculation line</p>
+                          <span>JPEG, PNG, or WebP · up to 10 MiB</span>
+                        </div>
+                      )}
+
+                      <input
+                        className="sr-only"
+                        ref={cameraInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        capture="environment"
+                        onChange={(event) => selectPhoto(event.target.files?.[0])}
+                      />
+                      <input
+                        className="sr-only"
+                        ref={libraryInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(event) => selectPhoto(event.target.files?.[0])}
+                      />
+
+                      <div className="capture-actions">
+                        <button
+                          className="primary-action"
+                          type="button"
+                          onClick={() => {
+                            if (selectedFile) {
+                              void gradePhoto();
+                            } else {
+                              cameraInputRef.current?.click();
+                            }
+                          }}
+                          disabled={pending !== null}
+                        >
+                          {selectedFile ? "Read this page" : "Open camera"}
+                          <span className="button-island" aria-hidden="true">
+                            {selectedFile ? (
+                              <ArrowUpRight size={18} weight="light" />
+                            ) : (
+                              <Camera size={18} weight="light" />
+                            )}
+                          </span>
+                        </button>
+                        <button
+                          className="secondary-action"
+                          type="button"
+                          onClick={() => libraryInputRef.current?.click()}
+                        >
+                          <FileImage size={17} weight="light" aria-hidden="true" />
+                          Choose from library
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {stage === "review" && diagnostic && photoResult && (
+                    <div className="scene-content review-scene">
+                      <p className="micro-label">Review</p>
+                      <h1 id="folio-title">
+                        {photoResult.correct
+                          ? "That holds together."
+                          : "The first slip is here."}
+                      </h1>
+                      <div className="transcription-block">
+                        <span>Read from your page</span>
+                        <p>{photoResult.transcription}</p>
+                      </div>
+                      {!photoResult.correct && photoResult.error_line !== "none" && (
+                        <div className="error-line">
+                          <span>First line to revisit</span>
+                          <strong>{photoResult.error_line}</strong>
+                        </div>
+                      )}
+                      <p className="review-explanation">{photoResult.explanation}</p>
+                      <div className="profile-shift">
+                        <span>{humaniseConcept(diagnostic.concept_tested)}</span>
+                        <strong>
+                          {previousConfidence !== undefined
+                            ? formatPercent(previousConfidence)
+                            : "—"}{" "}
+                          <span aria-hidden="true">→</span>{" "}
+                          {formatPercent(
+                            photoResult.weak_concepts[diagnostic.concept_tested] ?? 0,
+                          )}
+                        </strong>
+                        <p>Your learner profile now reflects this check.</p>
+                      </div>
+                      <div className="scene-actions">
+                        <button
+                          className="primary-action"
+                          type="button"
+                          disabled={pending !== null}
+                          onClick={() => void completeSession()}
+                        >
+                          Complete this study step
+                          <span className="button-island" aria-hidden="true">
+                            <Check size={18} weight="bold" />
+                          </span>
+                        </button>
+                        {!photoResult.correct && (
+                          <button
+                            className="secondary-action"
+                            type="button"
+                            onClick={() => setStage("photo")}
+                          >
+                            Try the line again
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {stage === "complete" && profile && (
+                    <div className="scene-content reflection-scene">
+                      <div className="quiet-check" aria-hidden="true">
+                        <Check size={30} weight="light" />
+                      </div>
+                      <p className="micro-label">Reflection added</p>
+                      <h1 id="folio-title">One useful step is now part of the picture.</h1>
+                      <p className="scene-intro">
+                        {changedConcept && previousConfidence !== undefined
+                          ? `${humaniseConcept(changedConcept)} moved from ${formatPercent(
+                              previousConfidence,
+                            )} to ${formatPercent(profile.weak_concepts[changedConcept])} after today’s check.`
+                          : "Today’s completion is now part of the learner profile."}
+                      </p>
+                      <div className="completion-record">
+                        <span>Study rhythm</span>
+                        <strong>{profile.streak_count} study days</strong>
+                        <p>
+                          The next intervention will read this updated record
+                          before it suggests anything.
+                        </p>
+                      </div>
+                      <div className="scene-actions">
+                        <button
+                          className="primary-action"
+                          type="button"
+                          onClick={resetFrontendSession}
+                        >
+                          Begin another check
+                          <span className="button-island" aria-hidden="true">
+                            <ArrowUpRight size={18} weight="light" />
+                          </span>
+                        </button>
+                        <Link className="secondary-action" href="/">
+                          <ArrowLeft size={17} weight="light" aria-hidden="true" />
+                          Return to the story
+                        </Link>
+                      </div>
+                    </div>
+                  )}
+                </motion.div>
+              </AnimatePresence>
+
+              {pending && (
+                <div className="model-status" role="status" aria-live="polite">
+                  <span className="status-orbit" aria-hidden="true" />
+                  <div>
+                    <strong>{pending.label}</strong>
+                    <span>{elapsed}s elapsed</span>
+                  </div>
+                </div>
+              )}
+
+              {notice && (
+                <div className="inline-notice" role="alert">
+                  <span aria-hidden="true">i</span>
+                  <p>{notice}</p>
+                  <button type="button" onClick={() => setNotice(null)}>
+                    Dismiss
+                  </button>
+                </div>
+              )}
+            </div>
+          </FolioShell>
+        </section>
+      </div>
+    </main>
+  );
+};

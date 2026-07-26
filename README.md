@@ -13,7 +13,10 @@ experience:
 
 ## Architecture
 
-- Flask application and responsive single-page interface
+- Next.js 16 App Router frontend in `frontend/`
+- Narrative landing page, tailored onboarding, and complete study flow
+- Same-origin `/api/*` proxy from Next.js to the Flask application
+- Flask template retained as a low-risk rollback interface
 - SQLite learner profile generated locally by `seed.py`
 - Ollama running `gemma4:e4b`, with `gemma4:e2b` as a latency fallback
 - JSON-schema constrained model responses with application-side validation
@@ -37,6 +40,18 @@ ollama pull gemma4:e4b
 ```
 
 The application listens on `127.0.0.1:8090` by default.
+
+Run the frontend separately:
+
+```bash
+cd frontend
+cp .env.example .env.local
+npm install
+npm run dev
+```
+
+Next.js listens on `127.0.0.1:3000` in production and proxies `/api/*` to
+Flask. See `frontend/README.md` and `DESIGN_SYSTEM.md`.
 
 ## Configuration
 

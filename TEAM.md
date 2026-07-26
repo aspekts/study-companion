@@ -19,6 +19,24 @@ light-first “living study folio” that feels calm, intelligent, and quietly
 encouraging. The learner's remembered profile is a quiet context rail; the
 active study action is the main workspace.
 
+### Next.js implementation status
+
+The full frontend now exists in `frontend/`:
+
+- `/` — Awwwards-style narrative landing page;
+- `/onboarding` — three concise steps that capture the task and familiar
+  starting pattern, then explain exactly how those details change the session;
+- `/study` — the complete check-in → first move → diagnostic → photograph →
+  review → reflection state machine;
+- typed Zod validation for every Flask response and a same-origin `/api/*`
+  rewrite;
+- desktop, tablet, phone, reduced-motion, camera/library, timeout, unreadable
+  photograph, and visible confidence-change states.
+
+Auth is deliberately deferred. The demo uses browser-local onboarding context
+plus the seeded `demo_user` profile. If real multi-user accounts become part of
+the product, use Clerk behind an identity adapter; do not hand-roll JWT auth.
+
 ## Current status — the demo is live and end-to-end working
 
 `https://study.aspekts.dev` is publicly reachable over HTTPS and serving the app.
