@@ -1,5 +1,20 @@
 # Study Companion — Demo & Test Content
 
+> ⚠️ **Superseded for the live demo by [DEMO_SCRIPT.md](DEMO_SCRIPT.md).** This
+> file predates the National 5 bank expansion and parts of it no longer match
+> what the app serves:
+>
+> - **The worksheets in §3 do not exist in the bank.** Worksheet A is
+>   `3/4 − 1/6`, but the bank's fractions questions are `2/3 + 1/4` (`11/12`)
+>   and `3/5 × 2/3` (`2/5`). Photo grading marks against the *served* question,
+>   so hand-writing Worksheet A would fail against whatever is actually asked.
+> - **The confidence figures in §4 are wrong.** Scores move in steps of 0.2, and
+>   fractions is seeded at 0.45, so the beat is 45% → 25% → 45%.
+> - §2's six concepts are now 24 across three SQA areas; `questions.py` is the
+>   source of truth.
+>
+> The check-in inputs in §1 are still accurate and still used.
+
 Subject domain: **GCSE-level algebra**. Model: Gemma 4.
 
 Avoidance types: `overwhelm`, `task_aversion`, `low_confidence`, `perfectionism`, `distraction`.
