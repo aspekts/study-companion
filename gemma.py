@@ -1,9 +1,11 @@
 """Thin Ollama client for Gemma 4, with schema-constrained JSON output.
 
-Landmine (Ollama #15260): setting think=false silently disables the `format`
-JSON-schema constraint on gemma4. So we NEVER pass think=false here -- we let
-thinking default on and rely on `format` for structured output. Every response
-is still validated against the schema by the caller.
+Reported landmine (Ollama #15260): think=false silently disables the `format`
+JSON-schema constraint on gemma4. Verified on our Ollama 0.32.4 and it does NOT
+bite -- `format` is still honoured with think=false, so we send both: schema
+constrained AND ~9x faster on this CPU box. Every response is still validated
+against the schema here before a caller writes it to the learner profile. If you
+upgrade Ollama, re-run test_gemma.py before trusting that combination again.
 """
 import os
 import json

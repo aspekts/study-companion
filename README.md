@@ -75,9 +75,23 @@ diagnostic-question generation, and multimodal answer grading.
 | `GET` | `/profile` | Current learner profile |
 | `POST` | `/checkin` | Classify an avoidance statement |
 | `GET` | `/next-step` | Generate a personalised micro-step |
-| `POST` | `/diagnostic` | Generate a weak-concept diagnostic |
+| `POST` | `/diagnostic` | Serve a weak-concept diagnostic from the verified bank |
 | `POST` | `/answer-photo` | Grade photographed handwritten work |
 | `POST` | `/complete` | Complete a micro-step and update the streak |
+
+### What the model is and is not asked to do
+
+Gemma 4 is strong at reading a page and at explaining a mistake, and unreliable
+at deciding whether an answer is right. We measured both (`probe_vision_prompt.py`,
+`probe_stage2.py`) and split the work accordingly:
+
+* `/diagnostic` serves hand-verified questions from `questions.py`. Model-written
+  questions came with model-written answers that were wrong.
+* `/answer-photo` asks Gemma only to transcribe the photo, never telling it the
+  correct answer — when told, it echoed that answer back instead of reading the page.
+* `grading.py` decides correctness deterministically against the verified answer.
+* Gemma is asked *where* the mistake is only after we know one exists. Asked to
+  audit correct working, it invented a mistake in 3 runs out of 3.
 
 ## Deployment
 

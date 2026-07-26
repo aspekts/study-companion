@@ -115,9 +115,16 @@ async function gradePhoto() {
   fd.append('correct_answer', currentQ.correct_answer);
   fd.append('concept_tested', currentQ.concept_tested);
   const r = await (await fetch('/answer-photo', {method:'POST', body: fd})).json();
-  document.getElementById('photoOut').textContent =
-    `Your answer: ${r.extracted_answer}\nCorrect: ${r.correct}\n` +
-    `First error: ${r.error_line}\nUnderstood: ${r.concept_understood}`;
+  const lines = [
+    `Read from your page: ${r.transcription}`,
+    ``,
+    r.correct ? `✅ ${r.extracted_answer} — correct.` : `❌ You wrote ${r.extracted_answer}.`,
+    r.explanation,
+  ];
+  if (!r.correct && r.error_line && r.error_line !== 'none') {
+    lines.push('', `It first goes wrong here:  ${r.error_line}`);
+  }
+  document.getElementById('photoOut').textContent = lines.join('\n');
   loadProfile();
 }
 

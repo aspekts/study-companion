@@ -16,6 +16,7 @@ from flask import Flask, request, jsonify, render_template
 
 import db
 import gemma
+import grading
 import questions
 import schemas
 
@@ -104,30 +105,83 @@ def diagnostic():
 
 @app.post("/answer-photo")
 def answer_photo():
+    """Grade photographed working in two stages: Gemma reads, we judge.
+
+    Stage 1 (always): Gemma transcribes the image and copies out the final line.
+    It is never told the correct answer here -- when it was, it echoed that
+    answer back instead of reading the page.
+    Stage 2 (only when the answer is wrong): Gemma locates the offending line.
+    Gating this matters -- asked to audit correct working it invented a mistake
+    3 runs out of 3. See grading.py.
+    """
     # multipart: image file + form fields question, correct_answer, concept_tested
     img = request.files["image"].read()
     question = request.form["question"]
     correct_answer = request.form["correct_answer"]
     concept = request.form["concept_tested"]
 
-    result = gemma.chat_json(
+    read = gemma.chat_json(
         messages=[gemma.image_message(
             (
-                f"This image shows a learner's handwritten working for the question: "
-                f"{question}. Correct answer: {correct_answer}. Read the working, extract "
-                "their final answer, identify the specific line where an error first occurs "
-                f"(if any, else 'none'), and state whether {concept} is understood. Return "
-                "JSON with keys: extracted_answer, correct, error_line, concept_understood."
+                "This image is a photo of a student's handwritten working. Act as a "
+                "transcriber, not a solver.\n"
+                f"The question they were given was: {question}\n"
+                "Do NOT solve the question yourself. Do NOT write what the answer "
+                "should be. Report ONLY what is physically written, even if it is "
+                "wrong.\n"
+                "Return JSON with keys:\n"
+                "  transcription: every written line, in order, joined by ' ; '\n"
+                "  extracted_answer: the LAST line of their working, copied exactly "
+                "as written"
             ),
             img,
         )],
-        schema=schemas.GRADE_PHOTO,
+        schema=schemas.TRANSCRIBE_PHOTO,
     )
+    transcription = read["transcription"]
+    extracted = read["extracted_answer"] or grading.last_line(transcription)
+    correct = grading.answers_match(extracted, correct_answer)
+
+    if correct:
+        error_line, explanation = "none", "Every line follows. That is the method, not luck."
+    else:
+        found = gemma.chat_json(
+            messages=[{
+                "role": "user",
+                "content": (
+                    f"A student was asked: {question}\n"
+                    f"The correct answer is {correct_answer}. The student answered "
+                    f"{extracted}, which is wrong, so exactly one of their lines "
+                    "contains the mistake.\n"
+                    f"Their working, line by line, was:\n{transcription}\n\n"
+                    "Working downwards, find the FIRST line that does not follow "
+                    "correctly from the line directly above it. That is the line where "
+                    "the mistake was made -- later lines may be consistent with it and "
+                    "are not the error.\n"
+                    "Return JSON with keys:\n"
+                    "  first_error_line: that line copied exactly from the working above\n"
+                    "  explanation: one short sentence, addressed to the student as "
+                    "'you', naming what they did wrong on that line. No LaTeX, no "
+                    "dollar signs."
+                ),
+            }],
+            schema=schemas.FIND_ERROR,
+            num_predict=130,
+        )
+        error_line, explanation = found["first_error_line"], found["explanation"]
 
     p = db.get_profile(LEARNER)
-    db.adjust_concept(p, concept, bool(result["concept_understood"]))
+    db.adjust_concept(p, concept, correct)
     db.save_profile(p)
-    return jsonify({**result, "weak_concepts": p["weak_concepts"]})
+    return jsonify({
+        "extracted_answer": extracted,
+        "correct": correct,
+        "error_line": error_line,
+        "explanation": explanation,
+        "concept_understood": correct,
+        "transcription": transcription,
+        "weak_concepts": p["weak_concepts"],
+    })
 
 
 @app.post("/complete")

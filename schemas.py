@@ -50,6 +50,31 @@ DIAGNOSTIC = {
     "required": ["question", "concept_tested", "correct_answer"],
 }
 
+# Photo grading is deliberately split in two. Gemma only ever READS the image
+# (TRANSCRIBE_PHOTO); whether the answer is right is decided in grading.py, and
+# FIND_ERROR is asked only once we already know the answer is wrong. Reason: in
+# a single combined call the model marked wrong working as understood, and asked
+# to audit correct working it invented a mistake 3 times out of 3.
+TRANSCRIBE_PHOTO = {
+    "type": "object",
+    "properties": {
+        "transcription": {"type": "string"},
+        "extracted_answer": {"type": "string"},
+    },
+    "required": ["transcription", "extracted_answer"],
+}
+
+FIND_ERROR = {
+    "type": "object",
+    "properties": {
+        "first_error_line": {"type": "string"},
+        "explanation": {"type": "string"},
+    },
+    "required": ["first_error_line", "explanation"],
+}
+
+# Kept for test_gemma.py's combined-call regression check; the app no longer
+# uses it (see the two schemas above).
 GRADE_PHOTO = {
     "type": "object",
     "properties": {
