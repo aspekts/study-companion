@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Study Companion</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 0 auto;
+           padding: 16px; line-height: 1.5; }
+    h1 { font-size: 1.4rem; }
+    section { border: 1px solid #8884; border-radius: 10px; padding: 14px; margin: 14px 0; }
+    textarea, input[type=text] { width: 100%; padding: 8px; box-sizing: border-box; }
+    button { padding: 10px 14px; border-radius: 8px; border: 0; background: #4353ff;
+             color: #fff; font-size: 1rem; cursor: pointer; margin-top: 8px; }
+    button:disabled { opacity: .5; }
+    .out { white-space: pre-wrap; background: #8881; padding: 10px; border-radius: 8px;
+           margin-top: 10px; min-height: 1.2em; }
+    .pill { display:inline-block; background:#4353ff22; padding:2px 8px; border-radius:999px; }
+    .bar { height: 8px; background:#8883; border-radius:999px; overflow:hidden; }
+    .bar > i { display:block; height:100%; background:#4353ff; }
+    .concept { margin: 6px 0; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <h1>📚 Study Companion <span class="pill">Gemma 4</span></h1>
+
+  <section>
+    <h2>Your picture so far</h2>
+    <div id="streak"></div>
+    <div id="concepts"></div>
+  </section>
+
+  <section>
+    <h2>1 · Check in</h2>
+    <input type="text" id="task" placeholder="What are you meant to be working on?">
+    <textarea id="checkin" rows="2" placeholder="How are you feeling about it right now?"></textarea>
+    <button onclick="checkin()">Check in</button>
+    <div class="out" id="checkinOut"></div>
+  </section>
+
+  <section>
+    <h2>2 · Your next step</h2>
+    <button onclick="nextStep()">Get my next step</button>
+    <div class="out" id="stepOut"></div>
+    <button onclick="complete()">✅ I did it</button>
+  </section>
+
+  <section>
+    <h2>3 · Quick diagnostic</h2>
+    <button onclick="diagnostic()">Give me a question</button>
+    <div class="out" id="diagOut"></div>
+  </section>
+
+  <section>
+    <h2>4 · Photograph your working</h2>
+    <input type="file" id="photo" accept="image/*" capture="environment">
+    <button onclick="gradePhoto()">Grade my answer</button>
+    <div class="out" id="photoOut"></div>
+  </section>
+
+<script>
+let currentQ = null;
+
+async function jpost(url, body) {
+  const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'},
+                             body: JSON.stringify(body||{})});
+  return r.json();
+}
+
+async function loadProfile() {
+  const p = await (await fetch('/profile')).json();
+  document.getElementById('streak').textContent =
+    `🔥 Streak: ${p.streak_count}` + (p.current_task ? ` · Task: ${p.current_task}` : '');
+  const c = document.getElementById('concepts');
+  c.innerHTML = Object.entries(p.weak_concepts)
+    .sort((a,b)=>a[1]-b[1])
+    .map(([k,v])=>`<div class="concept">${k} — ${Math.round(v*100)}%
+       <div class="bar"><i style="width:${v*100}%"></i></div></div>`).join('');
+}
+
+async function checkin() {
+  const raw_text = document.getElementById('checkin').value;
+  const current_task = document.getElementById('task').value;
+  document.getElementById('checkinOut').textContent = 'Thinking…';
+  const r = await jpost('/checkin', {raw_text, current_task});
+  document.getElementById('checkinOut').textContent =
+    `Avoidance: ${r.type} (${r.confidence})\n${r.one_sentence_reason}`;
+  loadProfile();
+}
+
+async function nextStep() {
+  document.getElementById('stepOut').textContent = 'Thinking…';
+  const r = await (await fetch('/next-step')).json();
+  document.getElementById('stepOut').textContent = `👉 ${r.micro_step}\n\n${r.nudge_text}`;
+}
+
+async function complete() { await jpost('/complete'); loadProfile(); }
+
+async function diagnostic() {
+  document.getElementById('diagOut').textContent = 'Thinking…';
+  currentQ = await jpost('/diagnostic');
+  document.getElementById('diagOut').textContent =
+    `${currentQ.question}\n(concept: ${currentQ.concept_tested})`;
+}
+
+async function gradePhoto() {
+  if (!currentQ) { alert('Get a diagnostic question first'); return; }
+  const f = document.getElementById('photo').files[0];
+  if (!f) { alert('Pick a photo'); return; }
+  document.getElementById('photoOut').textContent = 'Reading your working…';
+  const fd = new FormData();
+  fd.append('image', f);
+  fd.append('question', currentQ.question);
+  fd.append('correct_answer', currentQ.correct_answer);
+  fd.append('concept_tested', currentQ.concept_tested);
+  const r = await (await fetch('/answer-photo', {method:'POST', body: fd})).json();
+  document.getElementById('photoOut').textContent =
+    `Your answer: ${r.extracted_answer}\nCorrect: ${r.correct}\n` +
+    `First error: ${r.error_line}\nUnderstood: ${r.concept_understood}`;
+  loadProfile();
+}
+
+loadProfile();
+</script>
+</body>
+</html>

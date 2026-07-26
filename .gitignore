@@ -1,0 +1,13 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+*.sqlite
+*.sqlite3
+profiles.db
+.pytest_cache/
+.coverage
+htmlcov/

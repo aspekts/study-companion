@@ -1,0 +1,89 @@
+# Study Companion
+
+Study Companion is a Gemma 4-powered learning coach built for the GDG on
+Campus University of Aberdeen Build with Gemma hackathon on 26 July 2026.
+
+It maintains one evolving learner profile that powers both sides of the
+experience:
+
+- motivation interventions based on the learner's avoidance pattern;
+- personalised diagnostic questions based on concept confidence;
+- multimodal grading of photographed handwritten work;
+- streaks and profile updates that make progress visible over time.
+
+## Architecture
+
+- Flask application and responsive single-page interface
+- SQLite learner profile generated locally by `seed.py`
+- Ollama running `gemma4:e4b`, with `gemma4:e2b` as a latency fallback
+- JSON-schema constrained model responses with application-side validation
+- Nginx Proxy Manager and Cloudflare for the hosted demo
+
+## Local setup
+
+Requirements:
+
+- Python 3.12+
+- Ollama 0.20+
+- enough local memory for the selected Gemma 4 model
+
+```bash
+python3 -m venv .venv
+./.venv/bin/pip install -r requirements.txt
+
+ollama pull gemma4:e4b
+./.venv/bin/python seed.py
+./.venv/bin/python app.py
+```
+
+The application listens on `127.0.0.1:8090` by default.
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `HOST` | `127.0.0.1` | Flask bind address |
+| `PORT` | `8090` | Flask bind port |
+| `OLLAMA_URL` | `http://localhost:11434` | Ollama API base URL |
+| `GEMMA_MODEL` | `gemma4:e4b` | Model tag used for all model calls |
+| `GEMMA_TIMEOUT` | `180` | Model request timeout in seconds |
+| `FLASK_DEBUG` | unset | Enable Flask debug mode with `1`, `true`, or `yes` |
+
+## Validation
+
+Run syntax checks without loading the model:
+
+```bash
+./.venv/bin/python -m py_compile app.py db.py gemma.py schemas.py seed.py test_gemma.py
+```
+
+Run the four-call model smoke test:
+
+```bash
+./.venv/bin/python test_gemma.py
+```
+
+The smoke test covers avoidance classification, micro-step generation,
+diagnostic-question generation, and multimodal answer grading.
+
+## API
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `GET` | `/` | Study Companion interface |
+| `GET` | `/health` | Ollama and configured-model readiness |
+| `GET` | `/profile` | Current learner profile |
+| `POST` | `/checkin` | Classify an avoidance statement |
+| `GET` | `/next-step` | Generate a personalised micro-step |
+| `POST` | `/diagnostic` | Generate a weak-concept diagnostic |
+| `POST` | `/answer-photo` | Grade photographed handwritten work |
+| `POST` | `/complete` | Complete a micro-step and update the streak |
+
+## Deployment
+
+The `deploy/` directory contains the systemd unit and Nginx Proxy Manager
+custom server block used by the hosted demo. Review the domain, certificate
+path, Unix user, and filesystem paths before installing them on another host.
+
+The SQLite database is intentionally ignored. Run `seed.py` after deployment to
+create reproducible demo data.

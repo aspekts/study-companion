@@ -1,0 +1,113 @@
+"""Thin Ollama client for Gemma 4, with schema-constrained JSON output.
+
+Landmine (Ollama #15260): setting think=false silently disables the `format`
+JSON-schema constraint on gemma4. So we NEVER pass think=false here -- we let
+thinking default on and rely on `format` for structured output. Every response
+is still validated against the schema by the caller.
+"""
+import os
+import json
+import base64
+from typing import Any
+
+import requests
+
+OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
+MODEL = os.environ.get("GEMMA_MODEL", "gemma4:e4b")        # swap to gemma4:e2b if slow
+REQUEST_TIMEOUT = int(os.environ.get("GEMMA_TIMEOUT", "180"))
+
+
+def _validate_json_schema(value: Any, schema: dict[str, Any]) -> None:
+    """Validate the flat JSON schemas used by this demo.
+
+    Ollama constrains decoding with the schema, but callers must still validate
+    the parsed response before writing model output into the learner profile.
+    """
+    if schema.get("type") != "object" or not isinstance(value, dict):
+        raise ValueError("Response must be a JSON object")
+
+    for key in schema.get("required", []):
+        if key not in value:
+            raise ValueError(f"Response is missing required field: {key}")
+
+    python_types: dict[str, type[Any] | tuple[type[Any], ...]] = {
+        "string": str,
+        "number": (int, float),
+        "boolean": bool,
+    }
+    for key, field_schema in schema.get("properties", {}).items():
+        if key not in value:
+            continue
+        expected_name = field_schema.get("type")
+        expected_type = python_types.get(expected_name)
+        field_value = value[key]
+        if expected_type is not None and (
+            not isinstance(field_value, expected_type)
+            or (expected_name == "number" and isinstance(field_value, bool))
+        ):
+            raise ValueError(f"Response field {key!r} must be {expected_name}")
+        allowed_values = field_schema.get("enum")
+        if allowed_values is not None and field_value not in allowed_values:
+            raise ValueError(f"Response field {key!r} is outside its allowed values")
+
+
+def chat_json(
+    messages: list[dict[str, Any]],
+    schema: dict[str, Any],
+    model: str | None = None,
+    temperature: float = 0.0,
+    retries: int = 2,
+) -> dict[str, Any]:
+    """Call Ollama /api/chat with a JSON schema and return parsed dict.
+
+    `messages` is a standard chat list. For a multimodal message, add an
+    "images" key holding a list of base64 strings (see image_message()).
+    Retries on malformed JSON (belt-and-braces against the #15260 landmine).
+    """
+    payload = {
+        "model": model or MODEL,
+        "messages": messages,
+        "format": schema,          # JSON schema -> constrained decoding
+        "stream": False,
+        "options": {"temperature": temperature},
+        # deliberately NOT setting "think": False  (would break `format`)
+    }
+    last_err: Exception | None = None
+    for _ in range(retries + 1):
+        r = requests.post(f"{OLLAMA_URL}/api/chat", json=payload, timeout=REQUEST_TIMEOUT)
+        r.raise_for_status()
+        content = r.json()["message"]["content"]
+        try:
+            result = json.loads(content)
+            _validate_json_schema(result, schema)
+            return result
+        except (json.JSONDecodeError, ValueError) as e:
+            last_err = e
+            continue
+    raise ValueError(f"Gemma returned invalid structured output after retries: {last_err}")
+
+
+def image_message(text: str, image_bytes: bytes) -> dict[str, Any]:
+    """Build a multimodal user message from raw image bytes."""
+    return {
+        "role": "user",
+        "content": text,
+        "images": [base64.b64encode(image_bytes).decode("ascii")],
+    }
+
+
+def health() -> tuple[bool, dict[str, Any]]:
+    """Return (ok, detail) for a quick model warmth check."""
+    try:
+        v = requests.get(f"{OLLAMA_URL}/api/version", timeout=5).json()
+        tags = requests.get(f"{OLLAMA_URL}/api/tags", timeout=5).json()
+        names = [m["name"] for m in tags.get("models", [])]
+        model_ready = MODEL in names
+        return model_ready, {
+            "ollama": v.get("version"),
+            "models": names,
+            "using": MODEL,
+            "model_ready": model_ready,
+        }
+    except Exception as e:  # noqa: BLE001
+        return False, {"error": str(e)}
