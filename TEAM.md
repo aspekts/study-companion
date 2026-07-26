@@ -4,6 +4,21 @@
 Last updated: 12:32 (all times in this file are local/BST — the VPS clock is UTC,
 one hour behind, so `date` on the box will disagree).
 
+## Frontend source of truth
+
+Before touching the interface, read these in order:
+
+1. [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md) — visual tokens, component contracts,
+   responsive behaviour, motion, accessibility, and the Next.js integration.
+2. [`.impeccable.md`](.impeccable.md) — confirmed audience, personality, and
+   aesthetic context.
+3. [`PRD.md`](PRD.md) — product intent and judging narrative.
+
+The approved direction is **Editorial Luxury × Editorial Split**: a warm,
+light-first “living study folio” that feels calm, intelligent, and quietly
+encouraging. The learner's remembered profile is a quiet context rail; the
+active study action is the main workspace.
+
 ## Current status — the demo is live and end-to-end working
 
 `https://study.aspekts.dev` is publicly reachable over HTTPS and serving the app.
@@ -37,13 +52,91 @@ in `grading.py`, not by the model.
 
 | Marcus — Gemma integration lead | Teammate — app / ops / frontend |
 | --- | --- |
-| **Test the demo worksheets** — real handwriting is the last unvalidated thing; all grading tests so far used rendered text | **Verify the hosted UI from a phone**, including the camera/file picker on `/answer-photo` |
-| **Demo narration / script** — rehearse against the real timings above | Exercise empty-input, no-photo, and timeout paths |
-| Optional: polish the error-explanation wording (correct but occasionally clumsy) | Polish the profile-reflection UI + streak display |
-| Decide the fallback plan if a live photo grades badly on stage | Re-seed after every rehearsal so the demo opens on the expected scores |
+| **Test the demo worksheets** — real handwriting is the last unvalidated thing; all grading tests so far used rendered text | Scaffold `frontend/` as the typed Next.js App Router client described in `DESIGN_SYSTEM.md` |
+| **Demo narration / script** — rehearse against the real timings above | Build the editorial split shell, memory rail, active folio, and API client first |
+| Optional: polish the error-explanation wording (correct but occasionally clumsy) | Connect the check-in → micro-step vertical slice before photo upload |
+| Decide the fallback plan if a live photo grades badly on stage | Finish the camera/review flow and verify its file picker on a real phone |
+| Rehearse with `e4b`; use `e2b` only if the latency forces the fallback | Exercise empty-input, no-photo, timeout, keyboard, and reduced-motion paths |
+| Reset the seed after each shared rehearsal | Re-seed after each independent rehearsal so the expected profile remains intact |
 
 Everything else on the previous list is done: prompt tuning, structured-output
 reliability, the hosted route, and the seeded demo profile.
+
+## Frontend teammate handoff
+
+### Architecture boundary
+
+Build a full TypeScript Next.js frontend in `frontend/`. Do not rewrite Flask,
+Gemma, grading, questions, or profile persistence in JavaScript.
+
+```text
+Cloudflare → Nginx Proxy Manager → Next.js 127.0.0.1:3000
+                                      │
+                                      └── /api/* rewrite
+                                                │
+                                                ▼
+                                        Flask 127.0.0.1:8090
+```
+
+The browser calls `/api/profile`, `/api/checkin`, and the other `/api/*` paths.
+`next.config.ts` rewrites them to the existing Flask paths on port 8090. This
+keeps one public origin and avoids CORS. The exact rewrite is in
+`DESIGN_SYSTEM.md`.
+
+### Scaffold
+
+From the repository root:
+
+```bash
+npx create-next-app@latest frontend \
+  --typescript \
+  --tailwind \
+  --eslint \
+  --app \
+  --src-dir \
+  --import-alias '@/*'
+```
+
+Then add only the dependencies named in `DESIGN_SYSTEM.md`. Do not install a
+large visual component kit and then restyle its defaults.
+
+### Implementation order
+
+1. **Foundation:** approved fonts, OKLCH tokens, spacing, focus treatment,
+   reduced motion, and the responsive page shell.
+2. **Typed API:** interfaces + Zod schemas for every Flask response; one fetch
+   client with non-2xx and invalid-body handling.
+3. **First vertical slice:** profile → check-in → micro-step. Test the real
+   9–14 second warm-model wait on phone before adding more surface area.
+4. **Study flow:** diagnostic sheet → camera/library capture → answer review →
+   visible profile update.
+5. **Hardening:** empty input, no photo, invalid image, 30-second request,
+   timeout/retry, keyboard-only use, and reduced motion.
+6. **Deployment:** build and run Next on loopback port 3000, verify
+   `/api/health`, then switch only the NPM upstream from 8090 to 3000.
+
+### Non-negotiable UX rules
+
+- One dominant action per stage; do not show four equally loud cards.
+- No chat bubbles, neon AI gradients, generic dashboard metric cards, emoji
+  icons, confetti, or patronising praise.
+- Translate internal labels such as `task_aversion` using the mapping in
+  `DESIGN_SYSTEM.md`.
+- Show honest model wait copy and elapsed time; never simulate chain-of-thought.
+- Keep camera and photo-library paths available on mobile.
+- The profile update after grading is the demo payoff—make the before/after
+  confidence change unmistakable in text as well as motion.
+- Do not claim Gemma generates diagnostic questions or decides correctness.
+  Read “How the marking works” below before writing interface copy.
+
+### Cutover safety
+
+- Keep the current Flask template intact as the rollback UI.
+- Do not change DNS or the certificate.
+- Do not expose ports 3000 or 8090 publicly.
+- Do not point NPM at Next until `npm run build`, direct port checks, and
+  `http://127.0.0.1:3000/api/health` pass.
+- Rollback is one NPM upstream change: `3000 → 8090`.
 
 ## Commands (run from repo root)
 ```bash
@@ -73,9 +166,15 @@ curl -s http://localhost:11434/api/chat \
   -d '{"model":"gemma4:e4b","messages":[],"keep_alive":0}' >/dev/null
 sudo systemctl set-environment GEMMA_MODEL=gemma4:e2b   # or edit the unit
 cd /home/ubuntu/study-companion && GEMMA_MODEL=gemma4:e2b ./.venv/bin/python app.py
+
+# frontend development (after frontend/ has been scaffolded)
+cd /home/ubuntu/study-companion/frontend && npm run dev
+
+# frontend release gate
+cd /home/ubuntu/study-companion/frontend && npm run lint && npm run build
 ```
 Env overrides: `HOST`, `PORT`, `OLLAMA_URL`, `GEMMA_MODEL`, `GEMMA_TIMEOUT`,
-`GEMMA_NUM_PREDICT`, `FLASK_DEBUG`.
+`GEMMA_NUM_PREDICT`, `GEMMA_KEEP_ALIVE`, `FLASK_DEBUG`.
 
 ## Endpoints
 `GET /` · `GET /health` · `GET /profile` · `POST /checkin` · `GET /next-step` · `POST /diagnostic` · `POST /answer-photo` · `POST /complete`
