@@ -5,12 +5,15 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 
+import { AnchorLink } from "@/components/anchor-link";
 import { BrandMark } from "@/components/brand-mark";
+import { ArrowUpRight } from "@/components/glyph";
 
+// "Begin a session" used to sit here too, competing with the call to action
+// beside it for the same click. One clear way in reads better than two.
 const NAV_ITEMS = [
   { href: "/#how-it-works", label: "How it works" },
   { href: "/#memory", label: "What it remembers" },
-  { href: "/onboarding", label: "Begin a session" },
 ] as const;
 
 export const SiteHeader = () => {
@@ -25,15 +28,15 @@ export const SiteHeader = () => {
           <BrandMark />
           <nav className="desktop-nav" aria-label="Primary navigation">
             {NAV_ITEMS.map((item) => (
-              <Link key={item.href} href={item.href}>
+              <AnchorLink key={item.href} href={item.href}>
                 {item.label}
-              </Link>
+              </AnchorLink>
             ))}
           </nav>
           <Link className="nav-cta" href="/onboarding">
-            Start smaller
+            Start a session
             <span className="button-island" aria-hidden="true">
-              ↗
+              <ArrowUpRight size={16} />
             </span>
           </Link>
           <button
@@ -72,14 +75,14 @@ export const SiteHeader = () => {
                     ease: [0.16, 1, 0.3, 1],
                   }}
                 >
-                  <Link
+                  <AnchorLink
                     className={pathname === item.href ? "active" : undefined}
                     href={item.href}
                     onClick={() => setIsOpen(false)}
                   >
                     <span>0{index + 1}</span>
                     {item.label}
-                  </Link>
+                  </AnchorLink>
                 </motion.div>
               ))}
             </nav>

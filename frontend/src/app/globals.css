@@ -74,6 +74,13 @@ html {
   scroll-behavior: smooth;
 }
 
+/* In-page targets clear the sticky header. AnchorLink applies the same offset
+   when it animates; this covers a direct hit on /#how-it-works from the URL. */
+#how-it-works,
+#memory {
+  scroll-margin-top: 4.75rem;
+}
+
 body {
   min-width: 320px;
   margin: 0;

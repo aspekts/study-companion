@@ -1,40 +1,45 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { AnchorLink } from "@/components/anchor-link";
 import { FolioShell } from "@/components/folio-shell";
+import { ArrowDown, ArrowUpRight } from "@/components/glyph";
 import { Reveal } from "@/components/reveal";
 import { SiteHeader } from "@/components/site-header";
 
 export const metadata: Metadata = {
-  title: "Start smaller",
+  title: "National 5 Maths — start smaller",
   description:
-    "A study companion that adapts the next move to why you are stuck, then remembers what needs practice.",
+    "A National 5 Maths companion that turns the reason you are putting the work off into one move under two minutes, then remembers which topics need another look.",
 };
 
+// Confidence figures match how the app actually behaves: a concept sits at 45%,
+// and a correct answer moves it by 0.2 to 65%. Kept honest so the landing page
+// and the running demo cannot drift apart.
 const FLOW = [
   {
     number: "01",
     title: "Say what is getting in the way.",
-    body: "A short, honest check-in gives Gemma the emotional context behind the delay—not just the task name.",
-    annotation: "Hard to begin",
+    body: "Two sentences is enough. Gemma works out whether it is feeling overwhelmed, not believing you can do it, or just not wanting to start.",
+    annotation: "About 30 seconds",
   },
   {
     number: "02",
-    title: "Receive one move small enough to start.",
-    body: "The intervention changes with the pattern: overwhelm needs boundaries; low confidence needs evidence.",
+    title: "Get one move small enough to actually start.",
+    body: "The step changes with the reason. Overwhelmed gets a boundary — cover the page, do one question. Low confidence gets proof you can already do part of it.",
     annotation: "Under two minutes",
   },
   {
     number: "03",
-    title: "Work one weak spot on paper.",
-    body: "A verified question is selected from the learner’s lowest-confidence concept, never chosen at random.",
-    annotation: "Fractions · 30%",
+    title: "Do one question on paper.",
+    body: "You get a real National 5 question from whichever topic you are weakest at. Every question and answer was checked by a person, not made up by the model.",
+    annotation: "Fractions · 45%",
   },
   {
     number: "04",
-    title: "Photograph the working. Update the memory.",
-    body: "Gemma reads the page; deterministic grading checks the answer; the profile changes with the evidence.",
-    annotation: "30% → 50%",
+    title: "Photograph your working.",
+    body: "Gemma reads your handwriting and points at the first line that goes wrong — not just a cross at the bottom. Your topic score moves with what it found.",
+    annotation: "45% → 65%",
   },
 ] as const;
 
@@ -47,69 +52,73 @@ export default function HomePage() {
         <div className="hero-grid page-shell">
           <div className="hero-copy">
             <Reveal>
-              <p className="eyebrow">A study companion that remembers</p>
+              <p className="eyebrow">National 5 Maths · SQA course topics</p>
             </Reveal>
             <Reveal delay={0.06}>
               <h1>
                 Start smaller.
-                <span>Learn what keeps getting in the way.</span>
+                <span>Get through National 5 Maths one move at a time.</span>
               </h1>
             </Reveal>
             <Reveal delay={0.12}>
               <p className="hero-intro">
-                Study Companion turns the reason you are avoiding the work into
-                one achievable move—then builds a more useful picture of how
-                you learn each time you return.
+                Tell it what you are meant to be doing and what is stopping you.
+                You get one thing to do that takes under two minutes — then it
+                remembers which National 5 topics you need to come back to.
               </p>
             </Reveal>
             <Reveal className="hero-actions" delay={0.18}>
               <Link className="primary-action" href="/onboarding">
-                Shape my first session
+                Start my first session
                 <span className="button-island" aria-hidden="true">
-                  ↗
+                  <ArrowUpRight />
                 </span>
               </Link>
-              <Link className="text-action" href="/#how-it-works">
-                See how it adapts <span aria-hidden="true">↓</span>
-              </Link>
+              <AnchorLink className="text-action" href="/#how-it-works">
+                See how it works <ArrowDown />
+              </AnchorLink>
             </Reveal>
             <Reveal className="hero-footnote" delay={0.24}>
               <span className="status-dot" aria-hidden="true" />
-              Adapted with Gemma 4 · Your work stays on this private demo server
+              Runs on Gemma 4, on our own server · Your work and your photos never leave it
             </Reveal>
           </div>
 
           <Reveal className="hero-object" delay={0.12}>
             <FolioShell className="memory-preview">
               <div className="preview-topline">
-                <span>Session 04</span>
-                <span>Returning learner</span>
+                <span>Example learner</span>
+                <span>Day 4</span>
               </div>
               <div className="preview-statement">
-                <p className="micro-label">Today’s first move</p>
+                <p className="micro-label">The move it gave them today</p>
                 <h2>Open question one. Underline only what it asks you to find.</h2>
               </div>
               <div className="margin-note">
-                <span>Pattern noticed</span>
-                <strong>Hard to begin</strong>
-                <p>Starting—not finishing—has been the friction lately.</p>
+                <span>What it noticed about them</span>
+                <strong>Starting is the hard part</strong>
+                <p>
+                  They finish work once they begin. It is the beginning that
+                  keeps not happening.
+                </p>
               </div>
               <div className="preview-confidence">
                 <div>
-                  <span>Fraction operations</span>
-                  <strong>30%</strong>
+                  <span>Fractions</span>
+                  <strong>45%</strong>
                 </div>
                 <div className="preview-track">
                   <span />
                 </div>
-                <p>Selected for today’s check</p>
+                <p>Their weakest topic — so today’s question comes from it</p>
               </div>
               <div className="folio-number" aria-hidden="true">
                 04
               </div>
             </FolioShell>
             <p className="object-caption">
-              One evolving learner profile shapes the nudge and the question.
+              This is the profile the app keeps for one learner. It decides both
+              the nudge they get and the question they are asked.
             </p>
           </Reveal>
         </div>
@@ -117,18 +126,19 @@ export default function HomePage() {
 
       <section className="thesis-section page-shell" id="memory">
         <Reveal className="thesis-heading">
-          <p className="eyebrow">Personal, in a way you can see</p>
-          <h2>The same memory holds the emotional and academic picture.</h2>
+          <p className="eyebrow">It remembers you, not just your answers</p>
+          <h2>One memory for how the work is going, and why it has not started.</h2>
         </Reveal>
         <Reveal className="thesis-aside" delay={0.08}>
           <p>
-            Most study tools know what you typed. Study Companion remembers why
-            starting was difficult and which concepts need another look.
+            Most study apps only know what you typed into them. This one
+            remembers why starting was hard on Tuesday, and which National 5
+            topics still need another look.
           </p>
           <div className="handwritten-note" aria-label="Design principle">
             Not more pressure.
             <br />
-            Better-sized work.
+            A smaller first step.
           </div>
         </Reveal>
       </section>
@@ -136,8 +146,8 @@ export default function HomePage() {
       <section className="process-section" id="how-it-works">
         <div className="page-shell">
           <Reveal className="section-heading">
-            <p className="eyebrow">One connected loop</p>
-            <h2>From avoidance to useful evidence.</h2>
+            <p className="eyebrow">How it works</p>
+            <h2>Four steps, start to finish.</h2>
           </Reveal>
           <div className="process-ledger">
             {FLOW.map((item, index: number) => (
@@ -158,17 +168,17 @@ export default function HomePage() {
 
       <section className="evidence-section page-shell">
         <Reveal className="evidence-copy">
-          <p className="eyebrow">Handwriting becomes evidence</p>
-          <h2>The page matters more than the chat.</h2>
+          <p className="eyebrow">Your handwriting is the evidence</p>
+          <h2>What you wrote on paper matters more than what you type.</h2>
           <p>
-            Work the question naturally. Photograph every line. Gemma
-            transcribes what is actually there, while verified Python grading
-            decides whether the answer holds together.
+            Work the question the way you normally would. Photograph every line.
+            Gemma reads what is actually on the page, and separate checked code
+            decides whether the answer is right.
           </p>
           <ul className="quiet-list">
-            <li>No invented reasoning theatre</li>
-            <li>No penalty when a photograph cannot be read</li>
-            <li>A visible confidence update after every graded check</li>
+            <li>It never invents working you did not write</li>
+            <li>A photo it cannot read changes nothing on your profile</li>
+            <li>You see your topic score move after every check</li>
           </ul>
         </Reveal>
 
@@ -182,8 +192,7 @@ export default function HomePage() {
               <p>3x = 15</p>
               <p className="paper-answer">x = 5</p>
               <div className="pencil-mark">
-                <span>holds together</span>
-                <span aria-hidden="true">✓</span>
+                <span>every line follows</span>
               </div>
             </div>
           </div>
@@ -192,16 +201,16 @@ export default function HomePage() {
 
       <section className="closing-section">
         <Reveal className="closing-inner page-shell">
-          <p className="eyebrow">Begin with two honest answers</p>
+          <p className="eyebrow">Begin with just two honest answers</p>
           <h2>What are you working on—and what usually gets in the way?</h2>
           <p>
-            That is enough context to make the first move personal. The rest of
-            the profile earns its detail over time.
+            That is all it needs to make the first move yours. Everything else it
+            learns as you go.
           </p>
           <Link className="primary-action light-action" href="/onboarding">
-            Shape my first session
+            Start my first session
             <span className="button-island" aria-hidden="true">
-              ↗
+              <ArrowUpRight />
             </span>
           </Link>
         </Reveal>
