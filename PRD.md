@@ -1,6 +1,6 @@
-# Study Companion — Product Requirements Document
+# Jotter — Product Requirements Document
 **Build with Gemma Aberdeen · GDG on Campus University of Aberdeen · 26 July 2026**
-Challenge: *Study Companion — keep learners on track, fight procrastination, actively help learners do work*
+Challenge: *Jotter — keep learners on track, fight procrastination, actively help learners do work*
 Target: Overall Winner (must excel in both Motivation & Habits and Personalisation tracks)
 Model family: **Gemma 4** — five shapes: `e2b` / `e4b` (edge, natively multimodal + audio), `12b` (dense multimodal), `26b` (MoE), `31b` (dense). Every judged interaction must route through Gemma 4, not a generic wrapper.
 

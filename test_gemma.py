@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Smoke test for all four Gemma 4 call types used by Study Companion.
+"""Smoke test for all four Gemma 4 call types used by Jotter.
 
 Exercises every gemma.chat_json call the app makes (classify avoidance,
 micro-step, diagnostic, multimodal photo grading) and validates each

@@ -1,4 +1,4 @@
-# Study Companion frontend
+# Jotter frontend
 
 The production frontend is a Next.js 16 App Router application implementing the
 Editorial Luxury × Editorial Split direction in `../DESIGN_SYSTEM.md`.

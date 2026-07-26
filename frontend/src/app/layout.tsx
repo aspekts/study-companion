@@ -20,12 +20,12 @@ const displayFont = Literata({
 
 export const metadata: Metadata = {
   title: {
-    default: "Study Companion",
-    template: "%s · Study Companion",
+    default: "Jotter",
+    template: "%s · Jotter",
   },
   description:
     "A Gemma 4 study companion that learns what gets in the way and makes the next move smaller.",
-  applicationName: "Study Companion",
+  applicationName: "Jotter",
 };
 
 export const viewport: Viewport = {

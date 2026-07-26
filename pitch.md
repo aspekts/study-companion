@@ -1,8 +1,8 @@
-# Study Companion — powered by Gemma 4, running locally
+# Jotter — powered by Gemma 4, running locally
 
 ## One-liner
 
-Study Companion reads *why* you're stuck, not just *what* you typed: a locally-run Gemma 4 model classifies your specific avoidance type, hands you a micro-step sized to that exact blocker, then reads a photo of your handwritten maths to find the first line where you went wrong — all writing back to one per-learner profile that gets smarter every session.
+Jotter reads *why* you're stuck, not just *what* you typed: a locally-run Gemma 4 model classifies your specific avoidance type, hands you a micro-step sized to that exact blocker, then reads a photo of your handwritten maths to find the first line where you went wrong — all writing back to one per-learner profile that gets smarter every session.
 
 ## Problem
 
@@ -10,7 +10,7 @@ Generic study bots respond to the words you type, not the reason you're avoiding
 
 ## Our approach — the insight
 
-There is exactly **one data structure** at the heart of Study Companion: a per-learner profile that Gemma 4 both **reads from** and **writes to** on every single interaction. That profile holds the emotional signal (which avoidance types recur for this person) and the cognitive signal (a running weak-concept score across algebra concepts).
+There is exactly **one data structure** at the heart of Jotter: a per-learner profile that Gemma 4 both **reads from** and **writes to** on every single interaction. That profile holds the emotional signal (which avoidance types recur for this person) and the cognitive signal (a running weak-concept score across algebra concepts).
 
 Here is the thesis: the hackathon's two tracks are not two problems. "Adaptive interventions for the emotional side of procrastination" (Motivation & Habits) and "identifying weak spots and building a picture over time" (Personalisation) are **the same profile viewed from two angles**. Every nudge is conditioned on the emotional side of the profile; every diagnostic question is conditioned on the cognitive side; every photo of handwritten working updates it. Nothing is templated — the micro-step you get and the question you're served are both generated live against *your* stored state. Win one track well and you have already won the other, because they share state.
 
@@ -35,7 +35,7 @@ Snap the photo in-app. Gemma 4's **native multimodal vision** reads the handwrit
 
 **[2:50–3:00] Close on the picture over time.** Point at the trend sparkline in the panel. Say: *"Five days ago this was one number. Now it's a picture — and it's the **same picture** that decides how we motivate her and what we teach her. One profile, both tracks."*
 
-**Closing line:** *"Study Companion doesn't guess at generic encouragement — it runs a local, private Gemma 4 that learns one learner deeply enough to fight their procrastination and fix their maths from the same page."*
+**Closing line:** *"Jotter doesn't guess at generic encouragement — it runs a local, private Gemma 4 that learns one learner deeply enough to fight their procrastination and fix their maths from the same page."*
 
 ## Rubric mapping
 

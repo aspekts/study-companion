@@ -1,4 +1,4 @@
-# Study Companion — Team Ops (GDG Aberdeen "Build with Gemma")
+# Jotter — Team Ops (GDG Aberdeen "Build with Gemma")
 
 **Deadline: 6pm today (2026-07-26). Code freeze: 15:45.**
 Last updated: 12:32 (all times in this file are local/BST — the VPS clock is UTC,

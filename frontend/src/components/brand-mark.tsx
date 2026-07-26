@@ -6,12 +6,12 @@ interface BrandMarkProps {
 
 export const BrandMark = ({ compact = false }: BrandMarkProps) => {
   return (
-    <Link className="brand-mark" href="/" aria-label="Study Companion home">
+    <Link className="brand-mark" href="/" aria-label="Jotter home">
       <span className="brand-glyph" aria-hidden="true">
         <span />
         <span />
       </span>
-      {!compact && <span>Study Companion</span>}
+      {!compact && <span>Jotter</span>}
     </Link>
   );
 };

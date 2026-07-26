@@ -1,4 +1,4 @@
-"""Study Companion backend -- Flask + Gemma 4 via Ollama.
+"""Jotter backend -- Flask + Gemma 4 via Ollama.
 
 Run:  python app.py   (binds 127.0.0.1:8090 for Nginx Proxy Manager)
 Endpoints:

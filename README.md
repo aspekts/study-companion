@@ -1,6 +1,6 @@
-# Study Companion
+# Jotter
 
-Study Companion is a Gemma 4-powered learning coach built for the GDG on
+Jotter is a Gemma 4-powered learning coach built for the GDG on
 Campus University of Aberdeen Build with Gemma hackathon on 26 July 2026.
 
 It maintains one evolving learner profile that powers both sides of the
@@ -85,7 +85,7 @@ diagnostic-question generation, and multimodal answer grading.
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| `GET` | `/` | Study Companion interface |
+| `GET` | `/` | Jotter interface |
 | `GET` | `/health` | Ollama and configured-model readiness |
 | `GET` | `/profile` | Current learner profile |
 | `POST` | `/checkin` | Classify an avoidance statement |

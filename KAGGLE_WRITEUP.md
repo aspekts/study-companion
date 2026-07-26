@@ -1,4 +1,4 @@
-# Study Companion
+# Jotter
 
 ### A National 5 Maths coach built around what Gemma 4 should — and should not — be trusted to do.
 

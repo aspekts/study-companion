@@ -1,4 +1,4 @@
-# Study Companion — Demo & Test Content
+# Jotter — Demo & Test Content
 
 > ⚠️ **Superseded for the live demo by [DEMO_SCRIPT.md](DEMO_SCRIPT.md).** This
 > file predates the National 5 bank expansion and parts of it no longer match

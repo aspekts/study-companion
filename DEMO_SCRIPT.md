@@ -1,4 +1,4 @@
-# Demo Script — Study Companion
+# Demo Script — Jotter
 
 Run of show for the live demo at `https://study.aspekts.dev`. Everything here is
 against the **National 5 bank** and the deployed release, and every question,
@@ -47,7 +47,7 @@ first click is not the one paying a cold load.
 
 ● The pitch:
 
-  ▎ Study Companion is a National 5 Maths coach that gives Gemma the two jobs it's genuinely good
+  ▎ Jotter is a National 5 Maths coach that gives Gemma the two jobs it's genuinely good
   ▎ at — reading the working in a photo of your page, and reading the pattern in how you avoid
   ▎ starting — and never lets it mark your answer, because we measured that it gets its own answers
   ▎ wrong.
@@ -94,7 +94,7 @@ first click is not the one paying a cold load.
   ▎ chatbot has no memory of your pattern across days, and will confidently mark correct working
   ▎ wrong.
   ▎
-  ▎ Study Companion meets the work where it actually happens: on paper. You photograph your
+  ▎ Jotter meets the work where it actually happens: on paper. You photograph your
   ▎ working. Gemma reads the handwriting, and reads the pattern in how you avoid starting, and
   ▎ sizes one two-minute first move to that pattern — then it shows you the first line where your
   ▎ method went wrong, not just a red cross. It never marks your answer. A hand-verified bank and

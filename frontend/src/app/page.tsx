@@ -217,7 +217,7 @@ export default function HomePage() {
       </section>
 
       <footer className="site-footer page-shell">
-        <p>Study Companion · GDG Aberdeen</p>
+        <p>Jotter · GDG Aberdeen</p>
         <p>Built with Gemma 4, Flask, and Next.js</p>
       </footer>
     </main>

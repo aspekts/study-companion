@@ -1,4 +1,4 @@
-# Study Companion Design System
+# Jotter Design System
 
 **Status:** Frontend source of truth
 
@@ -10,14 +10,14 @@
 
 This document defines the visual language, interaction model, component
 contracts, responsive behaviour, accessibility standard, and recommended
-Next.js integration for Study Companion. Read it with `PRD.md`,
+Next.js integration for Jotter. Read it with `PRD.md`,
 `.impeccable.md`, and `TEAM.md`.
 
 ---
 
 ## 1. North star: the living study folio
 
-Study Companion should feel like a beautifully typeset workbook that remembers
+Jotter should feel like a beautifully typeset workbook that remembers
 the learner between visits. It is not a chatbot, a school portal, or a metrics
 dashboard.
 
@@ -119,7 +119,7 @@ The companion is observant, non-judgmental, and specific.
 
 ### 3.3 Naming
 
-- Product wordmark: **Study Companion**
+- Product wordmark: **Jotter**
 - Model provenance: **Adapted with Gemma 4**
 - Profile heading: **What I remember**
 - Current flow heading: **Today’s study folio**
