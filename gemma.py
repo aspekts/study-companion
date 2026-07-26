@@ -10,13 +10,24 @@ upgrade Ollama, re-run test_gemma.py before trusting that combination again.
 import os
 import json
 import base64
+import logging
 from typing import Any
 
 import requests
 
+logger = logging.getLogger(__name__)
+
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
 MODEL = os.environ.get("GEMMA_MODEL", "gemma4:e4b")        # swap to gemma4:e2b if slow
 REQUEST_TIMEOUT = int(os.environ.get("GEMMA_TIMEOUT", "180"))
+
+
+class ModelServiceError(RuntimeError):
+    """Stable internal error raised when Ollama cannot provide a valid result."""
+
+    def __init__(self, reason: str):
+        super().__init__("Model service request failed")
+        self.reason = reason
 
 
 def _validate_json_schema(value: Any, schema: dict[str, Any]) -> None:
@@ -96,17 +107,30 @@ def chat_json(
     }
     last_err: Exception | None = None
     for _ in range(retries + 1):
-        r = requests.post(f"{OLLAMA_URL}/api/chat", json=payload, timeout=REQUEST_TIMEOUT)
-        r.raise_for_status()
-        content = r.json()["message"]["content"]
         try:
+            r = requests.post(f"{OLLAMA_URL}/api/chat", json=payload, timeout=REQUEST_TIMEOUT)
+            r.raise_for_status()
+        except requests.Timeout as e:
+            raise ModelServiceError("timeout") from e
+        except requests.ConnectionError as e:
+            raise ModelServiceError("connection") from e
+        except requests.HTTPError as e:
+            raise ModelServiceError("upstream_status") from e
+        except requests.RequestException as e:
+            raise ModelServiceError("request") from e
+
+        try:
+            envelope = r.json()
+            content = envelope["message"]["content"]
+            if not isinstance(content, str):
+                raise ValueError("Model response content must be a string")
             result = json.loads(content)
             _validate_json_schema(result, schema)
             return result
-        except (json.JSONDecodeError, ValueError) as e:
+        except (requests.JSONDecodeError, json.JSONDecodeError, KeyError, TypeError, ValueError) as e:
             last_err = e
             continue
-    raise ValueError(f"Gemma returned invalid structured output after retries: {last_err}")
+    raise ModelServiceError("invalid_response") from last_err
 
 
 def image_message(text: str, image_bytes: bytes) -> dict[str, Any]:
@@ -134,6 +158,7 @@ def warm(model: str | None = None) -> bool:
         )
         return r.ok
     except Exception:  # noqa: BLE001
+        logger.warning("Ollama warm-up failed", exc_info=True)
         return False
 
 
@@ -150,5 +175,6 @@ def health() -> tuple[bool, dict[str, Any]]:
             "using": MODEL,
             "model_ready": model_ready,
         }
-    except Exception as e:  # noqa: BLE001
-        return False, {"error": str(e)}
+    except Exception:  # noqa: BLE001
+        logger.warning("Ollama health check failed", exc_info=True)
+        return False, {"error": "Model health check failed"}

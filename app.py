@@ -13,8 +13,10 @@ Endpoints:
 """
 import os
 import threading
+from pathlib import Path
 
 from flask import Flask, request, jsonify, render_template
+from werkzeug.exceptions import RequestEntityTooLarge
 
 import db
 import gemma
@@ -33,6 +35,31 @@ threading.Thread(target=gemma.warm, daemon=True).start()
 LEARNER = "demo_user"
 SUBJECT = "GCSE-level algebra"
 
+ALLOWED_IMAGES = {
+    ".jpg": ("image/jpeg", "jpeg"),
+    ".jpeg": ("image/jpeg", "jpeg"),
+    ".png": ("image/png", "png"),
+    ".webp": ("image/webp", "webp"),
+}
+
+
+def _json_error(message, status):
+    return jsonify({"error": message}), status
+
+
+def _valid_image_signature(image_bytes, image_format):
+    if image_format == "jpeg":
+        return image_bytes.startswith(b"\xff\xd8\xff")
+    if image_format == "png":
+        return image_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+    if image_format == "webp":
+        return (
+            len(image_bytes) >= 12
+            and image_bytes.startswith(b"RIFF")
+            and image_bytes[8:12] == b"WEBP"
+        )
+    return False
+
 
 @app.get("/")
 def index():
@@ -42,7 +69,9 @@ def index():
 @app.get("/health")
 def health():
     ok, detail = gemma.health()
-    return jsonify({"ok": ok, **detail}), (200 if ok else 503)
+    if not ok:
+        return _json_error("The configured model is not ready. Try again shortly.", 503)
+    return jsonify({"ok": True, **detail})
 
 
 @app.get("/profile")
@@ -52,11 +81,28 @@ def profile():
 
 @app.post("/checkin")
 def checkin():
-    data = request.get_json(force=True)
-    raw_text = data["raw_text"]
+    if not request.is_json:
+        return _json_error("Send the check-in as JSON and try again.", 400)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return _json_error("Send a valid JSON check-in and try again.", 400)
+
+    raw_text = data.get("raw_text")
+    if not isinstance(raw_text, str):
+        return _json_error("Enter a short check-in and try again.", 400)
+    raw_text = raw_text.strip()
+    if not raw_text:
+        return _json_error("Enter a short check-in and try again.", 400)
+    if len(raw_text) > 1000:
+        return _json_error("Keep the check-in to 1000 characters or fewer.", 400)
+
+    current_task = data.get("current_task")
+    if current_task is not None and not isinstance(current_task, str):
+        return _json_error("Enter the current task as text and try again.", 400)
+
     p = db.get_profile(LEARNER)
-    if data.get("current_task"):
-        p["current_task"] = data["current_task"]
+    if isinstance(current_task, str) and current_task.strip():
+        p["current_task"] = current_task.strip()
 
     result = gemma.chat_json(
         messages=[{
@@ -106,7 +152,19 @@ def diagnostic():
     # break photo grading (grading compares against this answer). See questions.py.
     p = db.get_profile(LEARNER)
     concept = db.lowest_confidence_concept(p)
-    return jsonify(questions.get_question(concept))
+    try:
+        result = questions.get_question(concept)
+    except Exception:  # noqa: BLE001
+        app.logger.exception("Diagnostic question lookup failed")
+        return _json_error("Could not choose a diagnostic question. Try again.", 500)
+    required = ("question", "concept_tested", "correct_answer")
+    if (
+        not isinstance(result, dict)
+        or any(not isinstance(result.get(key), str) or not result[key].strip() for key in required)
+    ):
+        app.logger.error("Diagnostic question lookup returned an incomplete result")
+        return _json_error("Could not choose a diagnostic question. Try again.", 500)
+    return jsonify(result)
 
 
 @app.post("/answer-photo")
@@ -121,10 +179,39 @@ def answer_photo():
     3 runs out of 3. See grading.py.
     """
     # multipart: image file + form fields question, correct_answer, concept_tested
-    img = request.files["image"].read()
-    question = request.form["question"]
-    correct_answer = request.form["correct_answer"]
-    concept = request.form["concept_tested"]
+    if request.mimetype != "multipart/form-data":
+        return _json_error("Upload the answer as an image and try again.", 400)
+
+    required_fields = ("question", "correct_answer", "concept_tested")
+    fields = {name: request.form.get(name) for name in required_fields}
+    if any(not isinstance(value, str) or not value.strip() for value in fields.values()):
+        return _json_error("The photo submission is incomplete. Try again.", 400)
+
+    upload = request.files.get("image")
+    if upload is None:
+        return _json_error("Choose an image of the working and try again.", 400)
+    if not upload.filename:
+        return _json_error("Choose an image with a filename and try again.", 400)
+
+    extension = Path(upload.filename).suffix.lower()
+    allowed = ALLOWED_IMAGES.get(extension)
+    if allowed is None:
+        return _json_error("Use a JPEG, PNG, or WebP image and try again.", 400)
+    expected_mime, image_format = allowed
+    if not upload.mimetype.startswith("image/") or upload.mimetype != expected_mime:
+        return _json_error("The selected file is not a supported image. Try another file.", 400)
+
+    img = upload.read()
+    if not img:
+        return _json_error("The selected image is empty. Try another file.", 400)
+    if not _valid_image_signature(img, image_format):
+        return _json_error("The selected file is not a valid image. Try another file.", 400)
+
+    question = fields["question"].strip()
+    correct_answer = fields["correct_answer"].strip()
+    concept = fields["concept_tested"].strip()
+    if concept not in schemas.CONCEPTS:
+        return _json_error("The photo submission has an invalid concept. Choose a new question.", 400)
 
     # The question is deliberately NOT in this prompt. When it was, a photo of a
     # BLANK page came back with fully invented working ("5x - 4 = 2x + 11 ; 3x =
@@ -223,9 +310,42 @@ def answer_photo():
 @app.post("/complete")
 def complete():
     p = db.get_profile(LEARNER)
+    if not isinstance(p.get("current_task"), str) or not p["current_task"].strip():
+        return _json_error("Check in with a current task before completing a step.", 409)
     db.bump_streak(p)
     db.save_profile(p)
     return jsonify({"streak_count": p["streak_count"], "last_completed_at": p["last_completed_at"]})
+
+
+@app.errorhandler(gemma.ModelServiceError)
+def model_service_error(error):
+    app.logger.warning("Model request failed: %s", error.reason, exc_info=True)
+    if error.reason == "timeout":
+        return _json_error("The model took too long to respond. Try again.", 504)
+    return _json_error("The model is unavailable right now. Try again.", 503)
+
+
+@app.errorhandler(404)
+def not_found(_error):
+    return _json_error("API route not found.", 404)
+
+
+@app.errorhandler(405)
+def method_not_allowed(_error):
+    return _json_error("That request method is not allowed.", 405)
+
+
+@app.errorhandler(RequestEntityTooLarge)
+def request_too_large(_error):
+    return _json_error("The upload is too large. Use an image under 10 MiB.", 413)
+
+
+@app.errorhandler(Exception)
+def unexpected_api_error(error):
+    if app.debug:
+        raise error
+    app.logger.exception("Unexpected request failure")
+    return _json_error("The request could not be completed. Try again.", 500)
 
 
 if __name__ == "__main__":
