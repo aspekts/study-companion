@@ -16,6 +16,7 @@ from flask import Flask, request, jsonify, render_template
 
 import db
 import gemma
+import questions
 import schemas
 
 app = Flask(__name__)
@@ -93,21 +94,12 @@ def next_step():
 
 @app.post("/diagnostic")
 def diagnostic():
+    # Served from a hand-verified bank, NOT model-generated: gemma4:e4b invents
+    # plausible questions but gets its own 'correct answer' wrong, which would
+    # break photo grading (grading compares against this answer). See questions.py.
     p = db.get_profile(LEARNER)
     concept = db.lowest_confidence_concept(p)
-    result = gemma.chat_json(
-        messages=[{
-            "role": "user",
-            "content": (
-                f"Generate one {SUBJECT} question targeting the learner's weakest "
-                f"concept: {concept}. Keep it answerable by hand on paper in under 3 "
-                "minutes. Return JSON with keys: question, concept_tested, correct_answer. "
-                f"concept_tested must be exactly '{concept}'."
-            ),
-        }],
-        schema=schemas.DIAGNOSTIC,
-    )
-    return jsonify(result)
+    return jsonify(questions.get_question(concept))
 
 
 @app.post("/answer-photo")

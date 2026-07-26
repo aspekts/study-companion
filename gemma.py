@@ -51,26 +51,39 @@ def _validate_json_schema(value: Any, schema: dict[str, Any]) -> None:
             raise ValueError(f"Response field {key!r} is outside its allowed values")
 
 
+NUM_PREDICT = int(os.environ.get("GEMMA_NUM_PREDICT", "200"))
+
+
 def chat_json(
     messages: list[dict[str, Any]],
     schema: dict[str, Any],
     model: str | None = None,
     temperature: float = 0.0,
     retries: int = 2,
+    num_predict: int | None = None,
 ) -> dict[str, Any]:
     """Call Ollama /api/chat with a JSON schema and return parsed dict.
 
     `messages` is a standard chat list. For a multimodal message, add an
     "images" key holding a list of base64 strings (see image_message()).
-    Retries on malformed JSON (belt-and-braces against the #15260 landmine).
+    Retries on malformed JSON before giving up.
+
+    SPEED: this box is 4-OCPU CPU-only (~8 tok/s). Gemma 4's thinking mode spends
+    ~650 tokens reasoning before answering => ~95s/call. We set think=false and
+    cap num_predict, which drops text calls to ~7s and vision to ~11s. Contrary to
+    Ollama #15260, on 0.32.4 `format` IS still honored with think=false (verified),
+    so we keep both -- fast AND schema-constrained.
     """
     payload = {
         "model": model or MODEL,
         "messages": messages,
         "format": schema,          # JSON schema -> constrained decoding
         "stream": False,
-        "options": {"temperature": temperature},
-        # deliberately NOT setting "think": False  (would break `format`)
+        "think": False,            # kills ~650 thinking tokens; ~9x faster on CPU
+        "options": {
+            "temperature": temperature,
+            "num_predict": num_predict or NUM_PREDICT,
+        },
     }
     last_err: Exception | None = None
     for _ in range(retries + 1):
