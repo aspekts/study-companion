@@ -134,7 +134,7 @@ export const OnboardingFlow = () => {
                           autoFocus
                           value={task}
                           onChange={(event) => setTask(event.target.value)}
-                          placeholder="For example, statistics homework"
+                          placeholder="For example, the fractions and percentages worksheet"
                           maxLength={160}
                         />
                       </label>

@@ -77,6 +77,50 @@ export const CompleteSchema = z.object({
   last_completed_at: z.string(),
 });
 
+export const ProgressSchema = z.object({
+  streak_count: z.number().int().nonnegative(),
+  last_completed_at: z.string().nullable(),
+  questions_attempted: z.number().int().nonnegative(),
+  topic_area: z.string().nullable(),
+  topic_area_display: z.string().nullable(),
+  concepts: z.array(
+    z.object({
+      concept: z.string(),
+      display: z.string(),
+      confidence: z.number(),
+    }),
+  ),
+  next_focus: z
+    .object({
+      concept: z.string(),
+      display: z.string(),
+      confidence: z.number(),
+    })
+    .nullable(),
+});
+
+// Gemma's own choice of what to do next, made as a native tool call. Exactly one
+// of question/micro_step/progress is filled, matching `tool`; `fallback` is true
+// when the model answered in prose and the backend defaulted to a question
+// rather than stalling the session.
+export const DecisionSchema = z.object({
+  tool: z.enum(["serve_practice_question", "give_micro_step", "show_progress"]),
+  tool_args: z.record(z.string(), z.unknown()),
+  fallback: z.boolean(),
+  question: DiagnosticSchema.nullable(),
+  micro_step: MicroStepSchema.nullable(),
+  progress: ProgressSchema.nullable(),
+});
+
+// The closing "what I've learned about you". The three prose fields come from
+// Gemma; every number arrives in `progress`, computed from the profile.
+export const ReflectionSchema = z.object({
+  pattern_noticed: z.string(),
+  strength: z.string(),
+  closing_line: z.string(),
+  progress: ProgressSchema,
+});
+
 const ApiErrorSchema = z.object({
   error: z.string(),
 });
@@ -88,6 +132,9 @@ export type DiagnosticResult = z.infer<typeof DiagnosticSchema>;
 export type TopicRoute = z.infer<typeof TopicRouteSchema>;
 export type PhotoResult = z.infer<typeof PhotoResultSchema>;
 export type CompleteResult = z.infer<typeof CompleteSchema>;
+export type Progress = z.infer<typeof ProgressSchema>;
+export type Decision = z.infer<typeof DecisionSchema>;
+export type Reflection = z.infer<typeof ReflectionSchema>;
 
 interface ApiOptions extends RequestInit {
   timeoutMs?: number;

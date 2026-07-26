@@ -21,17 +21,22 @@ import {
   apiRequest,
   CheckInSchema,
   CompleteSchema,
+  DecisionSchema,
   DiagnosticSchema,
   errorMessage,
   MicroStepSchema,
   PhotoResultSchema,
   ProfileSchema,
+  ReflectionSchema,
   TopicRouteSchema,
   type CheckInResult,
+  type Decision,
   type DiagnosticResult,
   type LearnerProfile,
   type MicroStepResult,
   type PhotoResult,
+  type Progress,
+  type Reflection,
   type TopicRoute,
 } from "@/lib/api";
 import { AVOIDANCE_LABELS, formatPercent, humaniseConcept } from "@/lib/labels";
@@ -63,6 +68,15 @@ const STAGE_LABELS: Record<StudyStage, string> = {
   complete: "Reflection",
 };
 
+// The raw tool name is deliberately shown alongside the plain-English one: that
+// Gemma chose the action itself is the claim this screen is making, so it should
+// be legible rather than paraphrased away.
+const TOOL_LABELS: Record<Decision["tool"], string> = {
+  serve_practice_question: "serve a verified practice question",
+  give_micro_step: "make the first step smaller",
+  show_progress: "show what has improved",
+};
+
 interface PendingState {
   label: string;
   startedAt: number;
@@ -86,6 +100,10 @@ export const StudyFlow = () => {
   const [photoResult, setPhotoResult] = useState<PhotoResult | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [askText, setAskText] = useState("");
+  const [decision, setDecision] = useState<Decision | null>(null);
+  const [progressPanel, setProgressPanel] = useState<Progress | null>(null);
+  const [reflection, setReflection] = useState<Reflection | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingState | null>(null);
   const [elapsed, setElapsed] = useState(0);
@@ -230,6 +248,43 @@ export const StudyFlow = () => {
     }
   };
 
+  // Hand the next move to Gemma as a native tool call. The linear path above is
+  // untouched: this is an extra door, so a demo can skip it entirely.
+  const askGemma = async (): Promise<void> => {
+    const text = askText.trim();
+    if (!text) {
+      setNotice("Say what you would rather do first.");
+      return;
+    }
+
+    // One model call whichever tool it picks: the question comes from the bank
+    // and the smaller step from steps.py, so neither branch generates again.
+    beginPending("Gemma is choosing what to do next — usually 13–18 seconds");
+    try {
+      const result = await apiRequest("/decide", DecisionSchema, {
+        method: "POST",
+        body: JSON.stringify({ raw_text: text }),
+        timeoutMs: 150_000,
+      });
+      setDecision(result);
+      setProgressPanel(null);
+      setAskText("");
+
+      if (result.question) {
+        setDiagnostic(result.question);
+        setStage("diagnostic");
+      } else if (result.micro_step) {
+        setMicroStep(result.micro_step);
+      } else if (result.progress) {
+        setProgressPanel(result.progress);
+      }
+    } catch (error: unknown) {
+      setNotice(errorMessage(error));
+    } finally {
+      finishPending();
+    }
+  };
+
   const chooseDiagnostic = async (): Promise<void> => {
     beginPending("Choosing a verified question from your weakest concept");
     try {
@@ -307,6 +362,24 @@ export const StudyFlow = () => {
       });
       await loadProfile();
       setStage("complete");
+
+      // The reflection is the payoff, not a gate. The study day is already
+      // recorded by this point, so if reading the pattern back fails the screen
+      // falls through to the computed summary instead of losing the completion.
+      setPending({
+        label: "Gemma is reading your pattern back — usually 18–25 seconds",
+        startedAt: Date.now(),
+      });
+      try {
+        setReflection(
+          await apiRequest("/reflection", ReflectionSchema, {
+            cache: "no-store",
+            timeoutMs: 150_000,
+          }),
+        );
+      } catch (error: unknown) {
+        setNotice(errorMessage(error));
+      }
     } catch (error: unknown) {
       setNotice(errorMessage(error));
     } finally {
@@ -324,6 +397,10 @@ export const StudyFlow = () => {
     setPreviewUrl(null);
     setChangedConcept(undefined);
     setPreviousConfidence(undefined);
+    setAskText("");
+    setDecision(null);
+    setProgressPanel(null);
+    setReflection(null);
     setNotice(null);
   };
 
@@ -423,7 +500,7 @@ export const StudyFlow = () => {
                             value={checkInText}
                             onChange={(event) => setCheckInText(event.target.value)}
                             maxLength={1000}
-                            placeholder="Write it as you would say it to someone you trust."
+                            placeholder="There are five topics I don’t get and mocks are in two weeks — I don’t even know where to start."
                           />
                         </label>
                       </div>
@@ -495,6 +572,69 @@ export const StudyFlow = () => {
                         >
                           Make it smaller
                         </button>
+                      </div>
+
+                      <div className="tool-ask">
+                        <p className="micro-label">
+                          Or tell me what you would rather do
+                        </p>
+                        <p className="tool-ask-intro">
+                          Gemma decides the next action itself, by calling one of
+                          the tools this app exposes. It chooses the action; the
+                          question still comes from the verified bank.
+                        </p>
+                        <label className="sr-only" htmlFor="ask-gemma">
+                          What would you rather do?
+                        </label>
+                        <input
+                          id="ask-gemma"
+                          value={askText}
+                          onChange={(event) => setAskText(event.target.value)}
+                          maxLength={200}
+                          placeholder="Am I actually getting any better at this?"
+                        />
+                        <button
+                          className="secondary-action"
+                          type="button"
+                          disabled={pending !== null}
+                          onClick={() => void askGemma()}
+                        >
+                          Let Gemma decide
+                        </button>
+
+                        {decision && (
+                          <p className="tool-decision">
+                            Gemma called <code>{decision.tool}</code>
+                            {typeof decision.tool_args.concept === "string"
+                              ? ` with concept "${decision.tool_args.concept}"`
+                              : ""}{" "}
+                            — {TOOL_LABELS[decision.tool]}
+                            {decision.fallback
+                              ? ". No tool call came back, so this fell through to a question."
+                              : "."}
+                          </p>
+                        )}
+
+                        {progressPanel && (
+                          <div className="progress-panel">
+                            <span>Your record</span>
+                            <strong>
+                              {progressPanel.streak_count} study days ·{" "}
+                              {progressPanel.questions_attempted} questions
+                              attempted
+                            </strong>
+                            <ul>
+                              {progressPanel.concepts.map((entry) => (
+                                <li key={entry.concept}>
+                                  <span>{entry.display}</span>
+                                  <strong>
+                                    {formatPercent(entry.confidence)}
+                                  </strong>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
@@ -688,7 +828,9 @@ export const StudyFlow = () => {
                       <div className="quiet-check" aria-hidden="true">
                         <Check size={30} weight="light" />
                       </div>
-                      <p className="micro-label">Reflection added</p>
+                      <p className="micro-label">
+                        {reflection ? "What I have learned about you" : "Reflection added"}
+                      </p>
                       <h1 id="folio-title">One useful step is now part of the picture.</h1>
                       <p className="scene-intro">
                         {changedConcept && previousConfidence !== undefined
@@ -697,12 +839,31 @@ export const StudyFlow = () => {
                             )} to ${formatPercent(profile.weak_concepts[changedConcept])} after today’s check.`
                           : "Today’s completion is now part of the learner profile."}
                       </p>
+
+                      {reflection && (
+                        <div className="reflection-body">
+                          <p className="reflection-pattern">
+                            {reflection.pattern_noticed}
+                          </p>
+                          <div className="reflection-strength">
+                            <span>What has improved</span>
+                            <p>{reflection.strength}</p>
+                          </div>
+                          <p className="reflection-closing">
+                            {reflection.closing_line}
+                          </p>
+                        </div>
+                      )}
+
                       <div className="completion-record">
                         <span>Study rhythm</span>
                         <strong>{profile.streak_count} study days</strong>
                         <p>
-                          The next intervention will read this updated record
-                          before it suggests anything.
+                          {reflection?.progress.next_focus
+                            ? `Next session starts on ${reflection.progress.next_focus.display}, your lowest-confidence concept at ${formatPercent(
+                                reflection.progress.next_focus.confidence,
+                              )}.`
+                            : "The next intervention will read this updated record before it suggests anything."}
                         </p>
                       </div>
                       <div className="scene-actions">
