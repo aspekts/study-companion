@@ -5,127 +5,622 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Study Companion</title>
   <style>
-    :root { color-scheme: light dark; }
-    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 0 auto;
-           padding: 16px; line-height: 1.5; }
-    h1 { font-size: 1.4rem; }
-    section { border: 1px solid #8884; border-radius: 10px; padding: 14px; margin: 14px 0; }
-    textarea, input[type=text] { width: 100%; padding: 8px; box-sizing: border-box; }
-    button { padding: 10px 14px; border-radius: 8px; border: 0; background: #4353ff;
-             color: #fff; font-size: 1rem; cursor: pointer; margin-top: 8px; }
-    button:disabled { opacity: .5; }
-    .out { white-space: pre-wrap; background: #8881; padding: 10px; border-radius: 8px;
-           margin-top: 10px; min-height: 1.2em; }
-    .pill { display:inline-block; background:#4353ff22; padding:2px 8px; border-radius:999px; }
-    .bar { height: 8px; background:#8883; border-radius:999px; overflow:hidden; }
-    .bar > i { display:block; height:100%; background:#4353ff; }
-    .concept { margin: 6px 0; font-size: .9rem; }
+    :root {
+      color-scheme: light dark;
+      --accent: #4353ff;
+      --accent-soft: #4353ff1c;
+      --border: #7d84994d;
+      --surface: #8881;
+      --error: #b42318;
+      --error-soft: #b4231812;
+    }
+    * { box-sizing: border-box; }
+    html { overflow-x: hidden; }
+    body {
+      width: 100%;
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 14px;
+      overflow-wrap: anywhere;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 1rem;
+      line-height: 1.5;
+    }
+    header { padding: 6px 2px 2px; }
+    h1 { margin: 0; font-size: clamp(1.35rem, 6vw, 1.75rem); line-height: 1.2; }
+    h2 { margin: 0 0 12px; font-size: clamp(1.05rem, 4.5vw, 1.25rem); }
+    h3 { margin: 18px 0 8px; font-size: .92rem; }
+    section {
+      min-width: 0;
+      margin: 12px 0;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    label {
+      display: block;
+      margin: 12px 0 5px;
+      font-size: .9rem;
+      font-weight: 650;
+    }
+    textarea,
+    input[type="text"],
+    input[type="file"] {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      min-height: 44px;
+      margin: 0;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: Canvas;
+      color: CanvasText;
+      font: inherit;
+    }
+    textarea { min-height: 88px; resize: vertical; }
+    input[type="file"] { padding: 7px; font-size: .9rem; }
+    button {
+      width: 100%;
+      min-height: 44px;
+      margin-top: 10px;
+      padding: 10px 14px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.secondary {
+      border: 1px solid var(--accent);
+      background: transparent;
+      color: var(--accent);
+    }
+    button:disabled { cursor: wait; opacity: .58; }
+    button:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible,
+    [tabindex="-1"]:focus-visible {
+      outline: 3px solid #ffb000;
+      outline-offset: 2px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      font-size: .72em;
+      vertical-align: .14em;
+    }
+    .profile-card { padding-top: 12px; }
+    .streak-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 76px;
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+    }
+    .streak-icon { font-size: 1.9rem; }
+    .streak-number { display: block; font-size: 1.65rem; font-weight: 800; line-height: 1; }
+    .streak-label { display: block; margin-top: 4px; font-size: .85rem; }
+    .profile-grid { display: grid; gap: 8px; margin-top: 12px; }
+    .profile-fact {
+      min-width: 0;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .fact-label {
+      display: block;
+      margin-bottom: 2px;
+      font-size: .74rem;
+      font-weight: 750;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+    }
+    .concept { margin: 11px 0; font-size: .9rem; }
+    .concept-line { display: flex; justify-content: space-between; gap: 10px; }
+    .bar {
+      height: 9px;
+      margin-top: 5px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: #7d849933;
+    }
+    .bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+    .out,
+    .message {
+      min-width: 0;
+      min-height: 1.5em;
+      margin-top: 10px;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+    .out {
+      padding: 10px;
+      border-radius: 8px;
+      background: var(--surface);
+    }
+    .out:empty { display: none; }
+    .message { font-size: .9rem; }
+    .message:empty { display: none; }
+    .error {
+      padding: 8px 10px;
+      border-left: 3px solid var(--error);
+      background: var(--error-soft);
+      color: var(--error);
+      font-weight: 650;
+    }
+    .muted { opacity: .78; }
+    @media (min-width: 520px) {
+      body { padding: 22px; }
+      section { margin: 16px 0; padding: 18px; }
+      .profile-grid { grid-template-columns: 1fr 1fr; }
+      button { width: auto; }
+      button + button { margin-left: 6px; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .bar > span { transition: width .3s ease; }
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --error: #ffb4ab; --error-soft: #ffb4ab14; }
+      button.secondary { color: #aeb5ff; border-color: #aeb5ff; }
+    }
   </style>
 </head>
 <body>
-  <h1>📚 Study Companion <span class="pill">Gemma 4</span></h1>
+  <header>
+    <h1>📚 Study Companion <span class="pill">Gemma 4</span></h1>
+  </header>
 
-  <section>
-    <h2>Your picture so far</h2>
-    <div id="streak"></div>
-    <div id="concepts"></div>
-  </section>
+  <main>
+    <section class="profile-card" aria-labelledby="profileHeading">
+      <h2 id="profileHeading">Your picture so far</h2>
+      <div id="profileContent" hidden>
+        <div class="streak-card">
+          <span class="streak-icon" aria-hidden="true">🔥</span>
+          <div>
+            <span class="streak-number" id="streakCount"></span>
+            <span class="streak-label" id="streakLabel"></span>
+          </div>
+        </div>
+        <div class="profile-grid">
+          <div class="profile-fact">
+            <span class="fact-label">Current task</span>
+            <span id="currentTask"></span>
+          </div>
+          <div class="profile-fact">
+            <span class="fact-label">Most common pattern</span>
+            <span id="dominantPattern"></span>
+          </div>
+        </div>
+        <h3>Concept confidence</h3>
+        <div id="concepts"></div>
+      </div>
+      <div class="message muted" id="profileStatus" role="status" aria-live="polite">Loading your profile…</div>
+    </section>
 
-  <section>
-    <h2>1 · Check in</h2>
-    <input type="text" id="task" placeholder="What are you meant to be working on?">
-    <textarea id="checkin" rows="2" placeholder="How are you feeling about it right now?"></textarea>
-    <button onclick="checkin()">Check in</button>
-    <div class="out" id="checkinOut"></div>
-  </section>
+    <section aria-labelledby="checkinHeading">
+      <h2 id="checkinHeading">1 · Check in</h2>
+      <label for="task">What are you working on?</label>
+      <input type="text" id="task" placeholder="For example, algebra homework">
+      <label for="checkin">How are you feeling about it?</label>
+      <textarea id="checkin" rows="3" maxlength="1000" placeholder="A short, honest reflection"></textarea>
+      <div class="message" id="checkinError" role="alert" aria-live="assertive"></div>
+      <button id="checkinButton" type="button" onclick="checkin()">Check in</button>
+      <div class="out" id="checkinOut" tabindex="-1" role="status" aria-live="polite"></div>
+    </section>
 
-  <section>
-    <h2>2 · Your next step</h2>
-    <button onclick="nextStep()">Get my next step</button>
-    <div class="out" id="stepOut"></div>
-    <button onclick="complete()">✅ I did it</button>
-  </section>
+    <section aria-labelledby="stepHeading">
+      <h2 id="stepHeading">2 · Your next step</h2>
+      <button id="stepButton" type="button" onclick="nextStep()">Get my next step</button>
+      <div class="out" id="stepOut" tabindex="-1" role="status" aria-live="polite"></div>
+      <button id="completeButton" class="secondary" type="button" onclick="complete()">✓ I did it</button>
+      <div class="message" id="completeStatus" tabindex="-1" role="status" aria-live="polite"></div>
+    </section>
 
-  <section>
-    <h2>3 · Quick diagnostic</h2>
-    <button onclick="diagnostic()">Give me a question</button>
-    <div class="out" id="diagOut"></div>
-  </section>
+    <section aria-labelledby="diagnosticHeading">
+      <h2 id="diagnosticHeading">3 · Quick diagnostic</h2>
+      <button id="diagnosticButton" type="button" onclick="diagnostic()">Give me a question</button>
+      <div class="out" id="diagOut" tabindex="-1" role="status" aria-live="polite"></div>
+    </section>
 
-  <section>
-    <h2>4 · Photograph your working</h2>
-    <input type="file" id="photo" accept="image/*" capture="environment">
-    <button onclick="gradePhoto()">Grade my answer</button>
-    <div class="out" id="photoOut"></div>
-  </section>
+    <section aria-labelledby="photoHeading">
+      <h2 id="photoHeading">4 · Photograph your working</h2>
+      <label for="photo">Photo of your answer</label>
+      <input type="file" id="photo" accept="image/*" capture="environment">
+      <div class="message" id="photoError" role="alert" aria-live="assertive"></div>
+      <button id="photoButton" type="button" onclick="gradePhoto()">Grade my answer</button>
+      <div class="out" id="photoOut" tabindex="-1" role="status" aria-live="polite"></div>
+    </section>
+  </main>
 
 <script>
-let currentQ = null;
+"use strict";
 
-async function jpost(url, body) {
-  const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'},
-                             body: JSON.stringify(body||{})});
-  return r.json();
+let currentQ = null;
+const pending = new Set();
+
+function isObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-async function loadProfile() {
-  const p = await (await fetch('/profile')).json();
-  document.getElementById('streak').textContent =
-    `🔥 Streak: ${p.streak_count}` + (p.current_task ? ` · Task: ${p.current_task}` : '');
-  const c = document.getElementById('concepts');
-  c.innerHTML = Object.entries(p.weak_concepts)
-    .sort((a,b)=>a[1]-b[1])
-    .map(([k,v])=>`<div class="concept">${k} — ${Math.round(v*100)}%
-       <div class="bar"><i style="width:${v*100}%"></i></div></div>`).join('');
+function hasFields(value, fields) {
+  return isObject(value) && fields.every((field) => Object.prototype.hasOwnProperty.call(value, field));
+}
+
+async function apiRequest(url, options, expectedFields) {
+  let response;
+  try {
+    response = await fetch(url, options);
+  } catch (_) {
+    throw new Error("Could not connect. Check your connection and try again.");
+  }
+
+  if (!response.ok) {
+    throw new Error("That request could not be completed. Please try again.");
+  }
+
+  let data;
+  try {
+    data = await response.json();
+  } catch (_) {
+    throw new Error("The server returned an unreadable response. Please try again.");
+  }
+
+  if (!hasFields(data, expectedFields)) {
+    throw new Error("The response was incomplete. Please try again.");
+  }
+  return data;
+}
+
+function postJSON(url, body, expectedFields) {
+  return apiRequest(url, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body || {})
+  }, expectedFields);
+}
+
+function setButtonPending(button, isPending, pendingText) {
+  if (isPending) {
+    button.dataset.originalText = button.textContent;
+    button.textContent = pendingText;
+    button.disabled = true;
+  } else {
+    button.textContent = button.dataset.originalText || button.textContent;
+    button.disabled = false;
+  }
+}
+
+function showError(element, message, moveFocus = true) {
+  element.textContent = message;
+  element.classList.add("error");
+  if (moveFocus) {
+    element.setAttribute("tabindex", "-1");
+    element.focus();
+  }
+}
+
+function clearMessage(element) {
+  element.textContent = "";
+  element.classList.remove("error");
+}
+
+function readableName(value) {
+  const text = String(value).split("_").join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function dominantAvoidance(history) {
+  if (!history.length) return null;
+  const counts = new Map();
+  history.forEach((entry) => {
+    if (isObject(entry) && typeof entry.type === "string" && entry.type.trim()) {
+      counts.set(entry.type, (counts.get(entry.type) || 0) + 1);
+    }
+  });
+  let dominant = null;
+  let highest = 0;
+  counts.forEach((count, type) => {
+    if (count > highest) {
+      dominant = type;
+      highest = count;
+    }
+  });
+  return dominant;
+}
+
+function renderProfile(profile) {
+  if (
+    typeof profile.streak_count !== "number" ||
+    !Array.isArray(profile.avoidance_history) ||
+    !isObject(profile.weak_concepts)
+  ) {
+    throw new Error("The profile response was incomplete. Please refresh and try again.");
+  }
+
+  const count = profile.streak_count;
+  document.getElementById("streakCount").textContent = String(count);
+  document.getElementById("streakLabel").textContent = count === 1 ? "step completed" : "steps completed";
+  document.getElementById("currentTask").textContent =
+    typeof profile.current_task === "string" && profile.current_task.trim()
+      ? profile.current_task
+      : "No current task yet";
+
+  const dominant = dominantAvoidance(profile.avoidance_history);
+  document.getElementById("dominantPattern").textContent =
+    dominant ? readableName(dominant) : "No pattern yet";
+
+  const concepts = document.getElementById("concepts");
+  concepts.replaceChildren();
+  const entries = Object.entries(profile.weak_concepts)
+    .filter(([, confidence]) => typeof confidence === "number" && Number.isFinite(confidence))
+    .sort((a, b) => a[1] - b[1]);
+
+  if (!entries.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "No concept confidence recorded yet.";
+    concepts.appendChild(empty);
+  } else {
+    entries.forEach(([name, rawConfidence]) => {
+      const confidence = Math.max(0, Math.min(1, rawConfidence));
+      const percent = Math.round(confidence * 100);
+      const item = document.createElement("div");
+      item.className = "concept";
+
+      const line = document.createElement("div");
+      line.className = "concept-line";
+      const label = document.createElement("span");
+      label.textContent = readableName(name);
+      const value = document.createElement("span");
+      value.textContent = `${percent}% confidence`;
+      line.append(label, value);
+
+      const bar = document.createElement("div");
+      bar.className = "bar";
+      bar.setAttribute("role", "progressbar");
+      bar.setAttribute("aria-label", `${readableName(name)} confidence`);
+      bar.setAttribute("aria-valuemin", "0");
+      bar.setAttribute("aria-valuemax", "100");
+      bar.setAttribute("aria-valuenow", String(percent));
+      const fill = document.createElement("span");
+      fill.style.width = `${percent}%`;
+      bar.appendChild(fill);
+      item.append(line, bar);
+      concepts.appendChild(item);
+    });
+  }
+  document.getElementById("profileContent").hidden = false;
+}
+
+async function loadProfile(isRefresh = false) {
+  const status = document.getElementById("profileStatus");
+  clearMessage(status);
+  status.classList.add("muted");
+  status.textContent = isRefresh ? "Refreshing your profile…" : "Loading your profile…";
+  try {
+    const profile = await apiRequest("/profile", {}, [
+      "streak_count", "current_task", "avoidance_history", "weak_concepts"
+    ]);
+    renderProfile(profile);
+    status.textContent = "";
+    return true;
+  } catch (error) {
+    status.classList.remove("muted");
+    showError(status, error.message, !isRefresh);
+    return false;
+  }
 }
 
 async function checkin() {
-  const raw_text = document.getElementById('checkin').value;
-  const current_task = document.getElementById('task').value;
-  document.getElementById('checkinOut').textContent = 'Thinking…';
-  const r = await jpost('/checkin', {raw_text, current_task});
-  document.getElementById('checkinOut').textContent =
-    `Avoidance: ${r.type} (${r.confidence})\n${r.one_sentence_reason}`;
-  loadProfile();
+  if (pending.has("checkin")) return;
+  const input = document.getElementById("checkin");
+  const error = document.getElementById("checkinError");
+  const output = document.getElementById("checkinOut");
+  const button = document.getElementById("checkinButton");
+  clearMessage(error);
+
+  const rawText = input.value.trim();
+  if (!rawText) {
+    showError(error, "Write a short check-in before submitting.");
+    input.focus();
+    return;
+  }
+
+  pending.add("checkin");
+  setButtonPending(button, true, "Checking in…");
+  output.textContent = "Thinking about your check-in…";
+  try {
+    const result = await postJSON("/checkin", {
+      raw_text: rawText,
+      current_task: document.getElementById("task").value.trim()
+    }, ["type", "confidence", "one_sentence_reason"]);
+    if (
+      typeof result.type !== "string" ||
+      typeof result.confidence !== "number" ||
+      typeof result.one_sentence_reason !== "string"
+    ) throw new Error("The response was incomplete. Please try again.");
+    output.textContent =
+      `Pattern: ${readableName(result.type)} (${Math.round(result.confidence * 100)}% confidence)\n${result.one_sentence_reason}`;
+    output.focus();
+    await loadProfile(true);
+  } catch (requestError) {
+    output.textContent = "";
+    showError(error, requestError.message);
+  } finally {
+    pending.delete("checkin");
+    setButtonPending(button, false);
+  }
 }
 
 async function nextStep() {
-  document.getElementById('stepOut').textContent = 'Thinking…';
-  const r = await (await fetch('/next-step')).json();
-  document.getElementById('stepOut').textContent = `👉 ${r.micro_step}\n\n${r.nudge_text}`;
+  if (pending.has("nextStep")) return;
+  const button = document.getElementById("stepButton");
+  const output = document.getElementById("stepOut");
+  pending.add("nextStep");
+  setButtonPending(button, true, "Generating…");
+  output.classList.remove("error");
+  output.textContent = "Generating your next step…";
+  try {
+    const result = await apiRequest("/next-step", {}, ["micro_step", "nudge_text"]);
+    if (typeof result.micro_step !== "string" || typeof result.nudge_text !== "string") {
+      throw new Error("The response was incomplete. Please try again.");
+    }
+    output.textContent = `👉 ${result.micro_step}\n\n${result.nudge_text}`;
+    output.focus();
+  } catch (error) {
+    output.textContent = "";
+    showError(output, error.message);
+  } finally {
+    pending.delete("nextStep");
+    setButtonPending(button, false);
+  }
 }
 
-async function complete() { await jpost('/complete'); loadProfile(); }
+async function complete() {
+  if (pending.has("complete")) return;
+  const button = document.getElementById("completeButton");
+  const status = document.getElementById("completeStatus");
+  pending.add("complete");
+  clearMessage(status);
+  status.textContent = "Saving your progress…";
+  setButtonPending(button, true, "Saving…");
+  try {
+    const result = await postJSON("/complete", {}, ["streak_count", "last_completed_at"]);
+    if (typeof result.streak_count !== "number") {
+      throw new Error("The response was incomplete. Please try again.");
+    }
+    const refreshed = await loadProfile(true);
+    if (refreshed) {
+      status.textContent = "Progress saved.";
+    } else {
+      showError(
+        status,
+        "Progress was saved, but the profile could not be refreshed. Try reloading the page."
+      );
+    }
+    status.focus();
+  } catch (error) {
+    status.textContent = "";
+    showError(status, error.message);
+  } finally {
+    pending.delete("complete");
+    setButtonPending(button, false);
+  }
+}
 
 async function diagnostic() {
-  document.getElementById('diagOut').textContent = 'Thinking…';
-  currentQ = await jpost('/diagnostic');
-  document.getElementById('diagOut').textContent =
-    `${currentQ.question}\n(concept: ${currentQ.concept_tested})`;
+  if (pending.has("diagnostic")) return;
+  const button = document.getElementById("diagnosticButton");
+  const output = document.getElementById("diagOut");
+  pending.add("diagnostic");
+  setButtonPending(button, true, "Generating…");
+  output.classList.remove("error");
+  output.textContent = "Generating a question…";
+  try {
+    const result = await postJSON("/diagnostic", {}, [
+      "question", "concept_tested", "correct_answer"
+    ]);
+    if (
+      typeof result.question !== "string" ||
+      typeof result.concept_tested !== "string" ||
+      typeof result.correct_answer !== "string"
+    ) throw new Error("The response was incomplete. Please try again.");
+    currentQ = result;
+    output.textContent = `${result.question}\nConcept: ${readableName(result.concept_tested)}`;
+    output.focus();
+  } catch (error) {
+    currentQ = null;
+    output.textContent = "";
+    showError(output, error.message);
+  } finally {
+    pending.delete("diagnostic");
+    setButtonPending(button, false);
+  }
 }
 
 async function gradePhoto() {
-  if (!currentQ) { alert('Get a diagnostic question first'); return; }
-  const f = document.getElementById('photo').files[0];
-  if (!f) { alert('Pick a photo'); return; }
-  document.getElementById('photoOut').textContent = 'Reading your working…';
-  const fd = new FormData();
-  fd.append('image', f);
-  fd.append('question', currentQ.question);
-  fd.append('correct_answer', currentQ.correct_answer);
-  fd.append('concept_tested', currentQ.concept_tested);
-  const r = await (await fetch('/answer-photo', {method:'POST', body: fd})).json();
-  const lines = [
-    `Read from your page: ${r.transcription}`,
-    ``,
-    r.correct ? `✅ ${r.extracted_answer} — correct.` : `❌ You wrote ${r.extracted_answer}.`,
-    r.explanation,
-  ];
-  if (!r.correct && r.error_line && r.error_line !== 'none') {
-    lines.push('', `It first goes wrong here:  ${r.error_line}`);
+  if (pending.has("photo")) return;
+  const input = document.getElementById("photo");
+  const error = document.getElementById("photoError");
+  const output = document.getElementById("photoOut");
+  const button = document.getElementById("photoButton");
+  clearMessage(error);
+
+  if (!currentQ) {
+    showError(error, "Generate a diagnostic question before grading a photo.");
+    document.getElementById("diagnosticButton").focus();
+    return;
   }
-  document.getElementById('photoOut').textContent = lines.join('\n');
-  loadProfile();
+  const file = input.files[0];
+  if (!file) {
+    showError(error, "Choose a photo of your answer.");
+    input.focus();
+    return;
+  }
+  if (!file.type.startsWith("image/")) {
+    showError(error, "Choose an image file, such as a photo or screenshot.");
+    input.focus();
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("image", file);
+  formData.append("question", currentQ.question);
+  formData.append("correct_answer", currentQ.correct_answer);
+  formData.append("concept_tested", currentQ.concept_tested);
+
+  pending.add("photo");
+  setButtonPending(button, true, "Grading…");
+  output.classList.remove("error");
+  output.textContent = "Reading your working…";
+  try {
+    const result = await apiRequest("/answer-photo", {
+      method: "POST",
+      body: formData
+    }, [
+      "transcription", "extracted_answer", "correct", "error_line",
+      "explanation", "concept_understood"
+    ]);
+    if (
+      typeof result.transcription !== "string" ||
+      typeof result.extracted_answer !== "string" ||
+      typeof result.correct !== "boolean" ||
+      typeof result.error_line !== "string" ||
+      typeof result.explanation !== "string" ||
+      typeof result.concept_understood !== "boolean"
+    ) throw new Error("The response was incomplete. Please try again.");
+    const lines = [
+      `Read from your page: ${result.transcription}`,
+      "",
+      result.correct
+        ? `✅ ${result.extracted_answer} — correct.`
+        : `❌ You wrote ${result.extracted_answer}.`,
+      result.explanation
+    ];
+    if (!result.correct && result.error_line && result.error_line !== "none") {
+      lines.push("", `It first goes wrong here: ${result.error_line}`);
+    }
+    lines.push(
+      "",
+      `Concept understood: ${result.concept_understood ? "Yes" : "Not yet"}`
+    );
+    output.textContent = lines.join("\n");
+    output.focus();
+    await loadProfile(true);
+  } catch (requestError) {
+    output.textContent = "";
+    showError(error, requestError.message);
+  } finally {
+    pending.delete("photo");
+    setButtonPending(button, false);
+  }
 }
 
 loadProfile();
