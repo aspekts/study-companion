@@ -1,7 +1,8 @@
 # Study Companion — Team Ops (GDG Aberdeen "Build with Gemma")
 
 **Deadline: 6pm today (2026-07-26). Code freeze: 15:45.**
-Last updated: 12:20.
+Last updated: 12:32 (all times in this file are local/BST — the VPS clock is UTC,
+one hour behind, so `date` on the box will disagree).
 
 ## Current status — the demo is live and end-to-end working
 
