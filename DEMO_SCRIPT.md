@@ -32,9 +32,15 @@ Applications sits at 0.5. That is what makes the diagnostic pick it.
 
 **Restore, if a rehearsal drifts it:**
 ```bash
-cp -a ~/profiles.db.bak-pre-reseed ~/study-companion/profiles.db
+cp -a ~/profiles.db.demo-ready ~/study-companion/profiles.db
 sudo systemctl restart study-companion-api-release
 ```
+
+> ⚠️ Restore from `profiles.db.demo-ready` — **not** from `profiles.db.bak-pre-reseed`.
+> That one is the snapshot taken *before* fractions was seeded to 0.45, so it
+> restores the broken 5% state and the drop-and-recover beat has nowhere to fall.
+> An earlier version of this script pointed at it, and a rehearsal duly restored
+> the wrong thing.
 Re-run the state check above afterwards. **Re-seed after every rehearsal** — a
 practice run marks `fractions#0` as seen, and the next diagnostic then serves
 `3/5 × 2/3` instead, which will not match your worksheet.
