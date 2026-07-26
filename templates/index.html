@@ -6,13 +6,17 @@
   <title>Study Companion</title>
   <style>
     :root {
-      color-scheme: light dark;
-      --accent: #4353ff;
-      --accent-soft: #4353ff1c;
-      --border: #7d84994d;
-      --surface: #8881;
-      --error: #b42318;
-      --error-soft: #b4231812;
+      --paper: #fbf9f3;
+      --paper-deep: #f1ede2;
+      --ink: #18352e;
+      --ink-soft: #49645d;
+      --verdigris: #31705f;
+      --verdigris-soft: #e3f0ea;
+      --border: #18352e2b;
+      --surface: #f4f0e6;
+      --error: #8f3027;
+      --error-soft: #f8e8e3;
+      --focus: #8a5a00;
     }
     * { box-sizing: border-box; }
     html { overflow-x: hidden; }
@@ -20,8 +24,10 @@
       width: 100%;
       max-width: 680px;
       margin: 0 auto;
-      padding: 14px;
+      padding: 16px;
       overflow-wrap: anywhere;
+      background: var(--paper);
+      color: var(--ink);
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       font-size: 1rem;
       line-height: 1.5;
@@ -36,6 +42,12 @@
       padding: 14px;
       border: 1px solid var(--border);
       border-radius: 12px;
+      background: #f8f5ed;
+    }
+    section.active-folio {
+      border-color: #18352e52;
+      background: var(--paper);
+      box-shadow: 0 16px 42px #18352e12;
     }
     label {
       display: block;
@@ -54,47 +66,53 @@
       padding: 10px;
       border: 1px solid var(--border);
       border-radius: 8px;
-      background: Canvas;
-      color: CanvasText;
+      background: #fffef9;
+      color: var(--ink);
       font: inherit;
     }
-    textarea { min-height: 88px; resize: vertical; }
+    textarea { min-height: 120px; resize: vertical; }
     input[type="file"] { padding: 7px; font-size: .9rem; }
     button {
       width: 100%;
-      min-height: 44px;
+      min-height: 52px;
       margin-top: 10px;
       padding: 10px 14px;
       border: 0;
       border-radius: 8px;
-      background: var(--accent);
-      color: #fff;
+      background: var(--ink);
+      color: var(--paper);
       font: inherit;
       font-weight: 700;
       cursor: pointer;
     }
     button.secondary {
-      border: 1px solid var(--accent);
+      min-height: 44px;
+      border: 1px solid var(--verdigris);
       background: transparent;
-      color: var(--accent);
+      color: var(--verdigris);
     }
     button:disabled { cursor: wait; opacity: .58; }
     button:focus-visible,
     input:focus-visible,
     textarea:focus-visible,
     [tabindex="-1"]:focus-visible {
-      outline: 3px solid #ffb000;
+      outline: 3px solid var(--focus);
       outline-offset: 2px;
     }
     .pill {
       display: inline-block;
       padding: 3px 8px;
       border-radius: 999px;
-      background: var(--accent-soft);
+      background: var(--verdigris-soft);
+      color: var(--ink-soft);
       font-size: .72em;
       vertical-align: .14em;
     }
-    .profile-card { padding-top: 12px; }
+    .profile-card {
+      padding-top: 12px;
+      background: var(--paper-deep);
+      color: var(--ink-soft);
+    }
     .streak-card {
       display: flex;
       align-items: center;
@@ -102,11 +120,9 @@
       min-height: 76px;
       padding: 12px;
       border-radius: 10px;
-      background: var(--accent-soft);
+      background: var(--verdigris-soft);
     }
-    .streak-icon { font-size: 1.9rem; }
     .streak-number { display: block; font-size: 1.65rem; font-weight: 800; line-height: 1; }
-    .streak-label { display: block; margin-top: 4px; font-size: .85rem; }
     .profile-grid { display: grid; gap: 8px; margin-top: 12px; }
     .profile-fact {
       min-width: 0;
@@ -129,9 +145,9 @@
       margin-top: 5px;
       overflow: hidden;
       border-radius: 999px;
-      background: #7d849933;
+      background: #18352e24;
     }
-    .bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+    .bar > span { display: block; height: 100%; border-radius: inherit; background: var(--verdigris); }
     .out,
     .message {
       min-width: 0;
@@ -150,7 +166,8 @@
     .message:empty { display: none; }
     .error {
       padding: 8px 10px;
-      border-left: 3px solid var(--error);
+      border: 1px solid #8f30274d;
+      border-radius: 8px;
       background: var(--error-soft);
       color: var(--error);
       font-weight: 650;
@@ -166,26 +183,20 @@
     @media (prefers-reduced-motion: no-preference) {
       .bar > span { transition: width .3s ease; }
     }
-    @media (prefers-color-scheme: dark) {
-      :root { --error: #ffb4ab; --error-soft: #ffb4ab14; }
-      button.secondary { color: #aeb5ff; border-color: #aeb5ff; }
-    }
   </style>
 </head>
 <body>
   <header>
-    <h1>📚 Study Companion <span class="pill">Gemma 4</span></h1>
+    <h1>Study Companion <span class="pill">Adapted with Gemma 4</span></h1>
   </header>
 
   <main>
     <section class="profile-card" aria-labelledby="profileHeading">
-      <h2 id="profileHeading">Your picture so far</h2>
+      <h2 id="profileHeading">What I remember</h2>
       <div id="profileContent" hidden>
         <div class="streak-card">
-          <span class="streak-icon" aria-hidden="true">🔥</span>
           <div>
             <span class="streak-number" id="streakCount"></span>
-            <span class="streak-label" id="streakLabel"></span>
           </div>
         </div>
         <div class="profile-grid">
@@ -198,13 +209,13 @@
             <span id="dominantPattern"></span>
           </div>
         </div>
-        <h3>Concept confidence</h3>
+        <h3>Concepts we’re watching</h3>
         <div id="concepts"></div>
       </div>
       <div class="message muted" id="profileStatus" role="status" aria-live="polite">Loading your profile…</div>
     </section>
 
-    <section aria-labelledby="checkinHeading">
+    <section class="active-folio" aria-labelledby="checkinHeading">
       <h2 id="checkinHeading">1 · Check in</h2>
       <label for="task">What are you working on?</label>
       <input type="text" id="task" placeholder="For example, algebra homework">
@@ -219,7 +230,7 @@
       <h2 id="stepHeading">2 · Your next step</h2>
       <button id="stepButton" type="button" onclick="nextStep()">Get my next step</button>
       <div class="out" id="stepOut" tabindex="-1" role="status" aria-live="polite"></div>
-      <button id="completeButton" class="secondary" type="button" onclick="complete()">✓ I did it</button>
+      <button id="completeButton" class="secondary" type="button" onclick="complete()">I did it</button>
       <div class="message" id="completeStatus" tabindex="-1" role="status" aria-live="polite"></div>
     </section>
 
@@ -316,6 +327,17 @@ function readableName(value) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+function avoidanceLabel(value) {
+  const labels = {
+    overwhelm: "Too much at once",
+    task_aversion: "Hard to begin",
+    low_confidence: "Confidence is low",
+    perfectionism: "Waiting for perfect",
+    distraction: "Attention keeps shifting"
+  };
+  return labels[value] || readableName(value);
+}
+
 function dominantAvoidance(history) {
   if (!history.length) return null;
   const counts = new Map();
@@ -345,8 +367,8 @@ function renderProfile(profile) {
   }
 
   const count = profile.streak_count;
-  document.getElementById("streakCount").textContent = String(count);
-  document.getElementById("streakLabel").textContent = count === 1 ? "step completed" : "steps completed";
+  document.getElementById("streakCount").textContent =
+    count === 1 ? "1 study day" : `${count} study days`;
   document.getElementById("currentTask").textContent =
     typeof profile.current_task === "string" && profile.current_task.trim()
       ? profile.current_task
@@ -354,7 +376,7 @@ function renderProfile(profile) {
 
   const dominant = dominantAvoidance(profile.avoidance_history);
   document.getElementById("dominantPattern").textContent =
-    dominant ? readableName(dominant) : "No pattern yet";
+    dominant ? avoidanceLabel(dominant) : "No pattern yet";
 
   const concepts = document.getElementById("concepts");
   concepts.replaceChildren();
@@ -435,7 +457,7 @@ async function checkin() {
 
   pending.add("checkin");
   setButtonPending(button, true, "Checking in…");
-  output.textContent = "Thinking about your check-in…";
+  output.textContent = "Adapting your next step — this usually takes about 9–14 seconds.";
   try {
     const result = await postJSON("/checkin", {
       raw_text: rawText,
@@ -447,7 +469,7 @@ async function checkin() {
       typeof result.one_sentence_reason !== "string"
     ) throw new Error("The response was incomplete. Please try again.");
     output.textContent =
-      `Pattern: ${readableName(result.type)} (${Math.round(result.confidence * 100)}% confidence)\n${result.one_sentence_reason}`;
+      `Pattern: ${avoidanceLabel(result.type)} (${Math.round(result.confidence * 100)}% confidence)\n${result.one_sentence_reason}`;
     output.focus();
     await loadProfile(true);
   } catch (requestError) {
@@ -466,13 +488,13 @@ async function nextStep() {
   pending.add("nextStep");
   setButtonPending(button, true, "Generating…");
   output.classList.remove("error");
-  output.textContent = "Generating your next step…";
+  output.textContent = "Adapting your next step — this usually takes about 9–14 seconds.";
   try {
     const result = await apiRequest("/next-step", {}, ["micro_step", "nudge_text"]);
     if (typeof result.micro_step !== "string" || typeof result.nudge_text !== "string") {
       throw new Error("The response was incomplete. Please try again.");
     }
-    output.textContent = `👉 ${result.micro_step}\n\n${result.nudge_text}`;
+    output.textContent = `${result.micro_step}\n\n${result.nudge_text}`;
     output.focus();
   } catch (error) {
     output.textContent = "";
@@ -520,9 +542,9 @@ async function diagnostic() {
   const button = document.getElementById("diagnosticButton");
   const output = document.getElementById("diagOut");
   pending.add("diagnostic");
-  setButtonPending(button, true, "Generating…");
+  setButtonPending(button, true, "Choosing…");
   output.classList.remove("error");
-  output.textContent = "Generating a question…";
+  output.textContent = "Choosing a question…";
   try {
     const result = await postJSON("/diagnostic", {}, [
       "question", "concept_tested", "correct_answer"
@@ -579,7 +601,7 @@ async function gradePhoto() {
   pending.add("photo");
   setButtonPending(button, true, "Grading…");
   output.classList.remove("error");
-  output.textContent = "Reading your working…";
+  output.textContent = "Reading your working — this may take about 25 seconds.";
   try {
     const result = await apiRequest("/answer-photo", {
       method: "POST",
@@ -600,8 +622,8 @@ async function gradePhoto() {
       `Read from your page: ${result.transcription}`,
       "",
       result.correct
-        ? `✅ ${result.extracted_answer} — correct.`
-        : `❌ You wrote ${result.extracted_answer}.`,
+        ? `${result.extracted_answer} — correct.`
+        : `You wrote ${result.extracted_answer}.`,
       result.explanation
     ];
     if (!result.correct && result.error_line && result.error_line !== "none") {
