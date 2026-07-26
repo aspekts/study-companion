@@ -15,12 +15,7 @@ range and a live elapsed counter, which reads as confidence rather than lag.
 ## 0. Pre-flight (do this before you stand up)
 
 ```bash
-curl -s https://study.aspekts.dev/api/health          # expect ok:true, using gemma4:e4b
-cd ~/study-companion && ./.venv/bin/python -c "
-import db; p=db.get_profile('demo_user')
-print(p['current_task'], '|', p['topic_area'], '| fractions',
-      p['weak_concepts']['fractions'], '| seen', p['seen_questions'],
-      '| streak', p['streak_count'])"
+
 ```
 
 The demo assumes exactly this state:
@@ -47,6 +42,91 @@ practice run marks `fractions#0` as seen, and the next diagnostic then serves
 **Keep the model warm.** It is pinned with `keep_alive=8h`, but if the box has
 been idle a long while, fire one throwaway request before you present so the
 first click is not the one paying a cold load.
+
+---
+
+● The pitch:
+
+  ▎ Study Companion is a National 5 Maths coach that gives Gemma the two jobs it's genuinely good
+  ▎ at — reading the working in a photo of your page, and reading the pattern in how you avoid
+  ▎ starting — and never lets it mark your answer, because we measured that it gets its own answers
+  ▎ wrong.
+
+  Tighter, for saying out loud:
+
+  ▎ Gemma reads your handwriting and your habits. It never marks your maths — because we measured
+  ▎ that it gets its own answers wrong.
+
+  Why this beats the field: on identical tracks with an identical model, everyone will demo Gemma
+  being clever. This is the only pitch that demos knowing precisely where it isn't — and it's the
+  one claim a judge can't make about their own build without having done the measurement. It also
+  front-loads your evidence rather than your features: the blank page that came back with fully
+  invented working and legible: true, the correct working it "found" a mistake in 3 runs out of 3,
+  the plausible questions with wrong answer keys. That's the hook — the restraint is the product.
+
+  It also covers both tracks in one breath: handwriting → Personalisation, habits → Motivation &
+  Habits.
+
+  If someone pushes back with "so it's barely using the model" — the follow-up sentence is: four
+  things are Gemma — classifying how you avoid, routing your topic, choosing which tool to run, and
+  reading the page; what's deterministic is only the part where being wrong would land on the
+  learner.
+
+✻ Cooked for 26s
+
+❯ this is good, but it doesnt really bring in the problem statement, and kind of starts in the
+  middle. what we need to do is explain why it is so important, its usefulness against pre
+  existing tools, why a local model like gemma against frontier expensive models and so on and so
+  forth
+
+● Here's the fuller arc. The core idea was right, it just needed the problem in front of it.
+
+  The 40-second pitch
+
+  ▎ The thing that stops a National 5 student isn't the maths — it's starting. One of our learner's
+  ▎ real check-ins reads: "I've opened the worksheet twice and still haven't started." No tool
+  ▎ addresses that.
+  ▎
+  ▎ The tools we have get it backwards. Photomath and its cousins solve the question for you —
+  ▎ which rewards the avoidance and removes the struggle that is the learning. School platforms
+  ▎ like Sparx have verified questions but no idea why you haven't started, and they mark a typed
+  ▎ answer, so they never see your method — only whether you landed on the number. And a general
+  ▎ chatbot has no memory of your pattern across days, and will confidently mark correct working
+  ▎ wrong.
+  ▎
+  ▎ Study Companion meets the work where it actually happens: on paper. You photograph your
+  ▎ working. Gemma reads the handwriting, and reads the pattern in how you avoid starting, and
+  ▎ sizes one two-minute first move to that pattern — then it shows you the first line where your
+  ▎ method went wrong, not just a red cross. It never marks your answer. A hand-verified bank and
+  ▎ deterministic code do that, because we measured that Gemma gets its own answers wrong.
+  ▎
+  ▎ And it's Gemma, not a frontier model, for the reason that matters most here: this is a child
+  ▎ photographing their homework and typing that they feel stupid. That is safeguarding data about
+  ▎ a minor, and it never goes to a third party — the whole thing runs on hardware you control, on
+  ▎ a free-tier box with no GPU. It costs nothing per student, so the learner who needs it most
+  ▎ isn't the one priced out. And frontier scale wouldn't change the design anyway: we don't let
+  ▎ any model decide whether a child's maths is right.
+
+  The one-sentence hook (open or close with it)
+
+  ▎ Gemma reads your handwriting and your habits — it never marks your maths, because we measured
+  ▎ that it gets its own answers wrong.
+
+  "Why not just use a frontier model?" — the rebuttal
+
+  This is the question you'll get, and it's your strongest ground:
+
+  Frontier scale buys you nothing where we've put the guarantees, and costs you everything where
+  the data is sensitive. A bigger model marks wrong less often, not never — and "less often" is not
+  a standard you can apply to a 15-year-old's page, because the cost of being wrong lands on them,
+  not on us. So the verified bank and the deterministic matcher are required at any model size.
+  Once correctness is architectural rather than probabilistic, the only remaining questions are
+  privacy, cost and access — and on all three the small local model wins outright.
+
+  The one honest weakness, which you should volunteer before they find it: it's slow — 25 seconds
+  to read a page, CPU-only, no GPU. Frame it as the deliberate trade it is: "that's the cost of it
+  never leaving the building, and it's paced against three minutes of writing, not against a chat
+  window.
 
 ---
 
