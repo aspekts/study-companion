@@ -133,6 +133,93 @@ def chat_json(
     raise ModelServiceError("invalid_response") from last_err
 
 
+def chat_tool_call(
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]],
+    model: str | None = None,
+    temperature: float = 0.0,
+    retries: int = 1,
+    num_predict: int | None = None,
+) -> tuple[str, dict[str, Any]] | None:
+    """Call Ollama with NATIVE tools; return (tool_name, arguments) or None.
+
+    This is the same bargain as the rest of the app: the model chooses WHICH
+    verified capability to run and fills its arguments from our enums, and it is
+    never asked to produce the maths. The difference from chat_json() is that the
+    choice is a real tool call rather than a classification we then switch on.
+
+    Measured on this box with think=false: 12-14s per decision, and 4/4 correct
+    tool selection across "ready to work", "overwhelmed", "wants reassurance" and
+    "names a topic" (probe_tools.py). Ollama returns arguments already parsed as
+    an object: message.tool_calls[0].function.{name,arguments}.
+
+    Returns None when the model replies in prose instead of calling a tool, so
+    the caller can fall back to a deterministic default rather than guess at
+    what it meant.
+    """
+    # `format` is deliberately absent: a JSON-schema constraint and native tools
+    # are mutually exclusive on Ollama. The tool's own parameters schema is the
+    # constraint here, and we re-validate the arguments against it below anyway
+    # -- constrained decoding is not a substitute for validating what arrives.
+    payload = {
+        "model": model or MODEL,
+        "messages": messages,
+        "tools": tools,
+        "stream": False,
+        "think": False,
+        "keep_alive": KEEP_ALIVE,
+        "options": {
+            "temperature": temperature,
+            "num_predict": num_predict or NUM_PREDICT,
+        },
+    }
+    by_name = {
+        t["function"]["name"]: t["function"].get("parameters", {})
+        for t in tools
+        if isinstance(t.get("function"), dict) and t["function"].get("name")
+    }
+
+    last_err: Exception | None = None
+    for _ in range(retries + 1):
+        try:
+            r = requests.post(f"{OLLAMA_URL}/api/chat", json=payload, timeout=REQUEST_TIMEOUT)
+            r.raise_for_status()
+        except requests.Timeout as e:
+            raise ModelServiceError("timeout") from e
+        except requests.ConnectionError as e:
+            raise ModelServiceError("connection") from e
+        except requests.HTTPError as e:
+            raise ModelServiceError("upstream_status") from e
+        except requests.RequestException as e:
+            raise ModelServiceError("request") from e
+
+        try:
+            message = r.json()["message"]
+            calls = message.get("tool_calls") or []
+            if not calls:
+                # Prose instead of a call. Not an error -- the caller has a
+                # deterministic default, which is a better demo than a retry
+                # loop costing another 13s.
+                return None
+            fn = calls[0].get("function") or {}
+            name = fn.get("name")
+            if name not in by_name:
+                raise ValueError(f"Model called an unknown tool: {name!r}")
+            # Older Ollama builds hand back a JSON string here; 0.32.4 gives an
+            # object. Accept either rather than depending on the build.
+            args = fn.get("arguments", fn.get("args", {}))
+            if isinstance(args, str):
+                args = json.loads(args or "{}")
+            if not isinstance(args, dict):
+                raise ValueError("Tool arguments must be a JSON object")
+            _validate_json_schema(args, {"type": "object", **by_name[name]})
+            return name, args
+        except (requests.JSONDecodeError, json.JSONDecodeError, KeyError, TypeError, ValueError) as e:
+            last_err = e
+            continue
+    raise ModelServiceError("invalid_tool_call") from last_err
+
+
 def image_message(text: str, image_bytes: bytes) -> dict[str, Any]:
     """Build a multimodal user message from raw image bytes."""
     return {

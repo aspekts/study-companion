@@ -91,6 +91,72 @@ FIND_ERROR = {
     "required": ["first_error_line", "explanation"],
 }
 
+# The closing "what I've learned about you" reflection. The model is asked ONLY
+# for the prose it is good at -- naming a behavioural pattern it can read in the
+# learner's own words. Every number in the reflection (streak, confidence
+# movements, what to do next) is supplied by the caller from the profile, because
+# a model that miscounts a streak undermines the one thing the screen is for.
+REFLECTION = {
+    "type": "object",
+    "properties": {
+        "pattern_noticed": {"type": "string"},
+        "strength": {"type": "string"},
+        "closing_line": {"type": "string"},
+    },
+    "required": ["pattern_noticed", "strength", "closing_line"],
+}
+
+# Native tool-calling. Gemma picks WHICH of our verified capabilities to run from
+# the learner's own words; the capability itself is ordinary deterministic code,
+# and the question it may serve still comes from the hand-verified bank. Same
+# bargain as TOPIC_ROUTE, one level up: the model decides the action, not the
+# maths.
+COACH_TOOL_NAMES = ["serve_practice_question", "give_micro_step", "show_progress"]
+
+
+def coach_tools(concepts=None):
+    """Tool definitions for the coach decision, with the concept enum from the bank.
+
+    `concepts` is normally the learner's routed area rather than the whole bank:
+    it keeps the model from offering statistics to someone working on surds, and
+    a shorter enum is fewer tokens to decode on a CPU-only box.
+    """
+    allowed = list(concepts) if concepts else CONCEPTS
+    return [
+        {"type": "function", "function": {
+            "name": "serve_practice_question",
+            "description": (
+                "Give the learner a practice question from the verified question "
+                "bank. Use when they are ready to attempt maths, ask for a "
+                "question, or name a concept they want to be tested on."
+            ),
+            "parameters": {"type": "object", "properties": {
+                "concept": {"type": "string", "enum": allowed,
+                            "description": "Which concept to test."}},
+                "required": ["concept"]}}},
+        {"type": "function", "function": {
+            "name": "give_micro_step",
+            "description": (
+                "Give one tiny first action, under two minutes of effort. Use when "
+                "the learner is stuck, overwhelmed, avoiding the work, or says "
+                "they cannot begin."
+            ),
+            "parameters": {"type": "object", "properties": {
+                "reason": {"type": "string",
+                           "description": "Why they need a smaller step, in one "
+                                          "short phrase of at most 12 words."}},
+                "required": ["reason"]}}},
+        {"type": "function", "function": {
+            "name": "show_progress",
+            "description": (
+                "Show the learner their study record and what has improved. Use "
+                "when they ask how they are doing, or want reassurance rather "
+                "than more work."
+            ),
+            "parameters": {"type": "object", "properties": {}}}},
+    ]
+
+
 # Kept for test_gemma.py's combined-call regression check; the app no longer
 # uses it (see the two schemas above).
 GRADE_PHOTO = {

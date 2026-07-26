@@ -8,9 +8,11 @@ Endpoints:
   POST /checkin     -> classify avoidance type from free text
   POST /topic       -> route free-text topic to an SQA area, seed its concepts
   GET  /next-step   -> micro-step + nudge, conditioned on profile
+  POST /decide      -> Gemma picks which verified capability to run (native tools)
   POST /diagnostic  -> one question targeting weakest concept
   POST /answer-photo-> multimodal grade of a handwritten answer photo
   POST /complete    -> mark micro-step done, bump streak
+  GET  /reflection  -> closing "what I've learned about you" for the session
 """
 import os
 import threading
@@ -24,6 +26,7 @@ import gemma
 import grading
 import questions
 import schemas
+import steps
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
@@ -210,34 +213,169 @@ def topic():
     })
 
 
-@app.get("/next-step")
-def next_step():
-    p = db.get_profile(LEARNER)
-    last_type = p["avoidance_history"][-1]["type"] if p["avoidance_history"] else "task_aversion"
-    weak = sorted(p["weak_concepts"].items(), key=lambda kv: kv[1])[:3]
+def _micro_step_for(profile):
+    """Generate one tiny first step, sized to why this learner is stuck.
+
+    This is the generated path, used by /next-step in the main flow. The tool
+    path in /decide uses steps.py instead, to avoid stacking a second model call
+    on top of the tool decision -- see that module.
+    """
+    last_type = (profile["avoidance_history"][-1]["type"]
+                 if profile["avoidance_history"] else "task_aversion")
+    weak = sorted(profile["weak_concepts"].items(), key=lambda kv: kv[1])[:3]
     weak_str = ", ".join(f"{questions.display_name(k)} ({v})" for k, v in weak)
 
-    area = questions.TOPIC_AREAS.get(p.get("topic_area"))
+    area = questions.TOPIC_AREAS.get(profile.get("topic_area"))
     topic_str = (f"They are working through {area['display']} ({area['blurb']}). "
                  if area else "")
-
-    result = gemma.chat_json(
+    return gemma.chat_json(
         messages=[{
             "role": "user",
             "content": (
                 f"Learner's avoidance type is {last_type}. {topic_str}"
                 f"Their recent weak concepts are {weak_str}. Their task is "
-                f"{p['current_task']}. Generate ONE tiny first step (under 2 minutes "
-                f"of effort) sized specifically to overcome {last_type} and pointed at "
-                "the topic above, and one short, non-generic sentence of encouragement "
-                "that references their actual pattern if relevant. Write any maths in "
-                "plain text -- no LaTeX, no dollar signs. Return JSON with keys: "
-                "micro_step, nudge_text."
+                f"{profile['current_task']}. Generate ONE tiny first step (under 2 "
+                f"minutes of effort) sized specifically to overcome {last_type} and "
+                "pointed at the topic above, and one short, non-generic sentence of "
+                "encouragement that references their actual pattern if relevant. Write "
+                "any maths in plain text -- no LaTeX, no dollar signs. Return JSON with "
+                "keys: micro_step, nudge_text."
             ),
         }],
         schema=schemas.MICRO_STEP,
     )
-    return jsonify(result)
+
+
+def _pick_question(profile, concept=None):
+    """Serve one verified question, defaulting to the weakest concept.
+
+    Returns None if the bank lookup came back incomplete. A concept the learner
+    is not currently tracking (which a tool call could name) falls back to the
+    weakest one rather than serving something off-topic.
+    """
+    if concept not in profile["weak_concepts"]:
+        concept = db.lowest_confidence_concept(profile)
+    # `seen` is the learner's own history, so coming back a second time asks a
+    # different question about the same weak concept rather than the one they
+    # have just worked through.
+    result = questions.get_question(concept, seen=profile.get("seen_questions", ()))
+    required = ("question", "concept_tested", "correct_answer")
+    if (
+        not isinstance(result, dict)
+        or any(not isinstance(result.get(key), str) or not result[key].strip() for key in required)
+    ):
+        return None
+    db.mark_seen(profile, result.get("question_id"))
+    db.save_profile(profile)
+    return result
+
+
+def _progress_summary(profile):
+    """The learner's record, computed -- never asked of the model."""
+    ordered = sorted(profile["weak_concepts"].items(), key=lambda kv: kv[1])
+    area = questions.TOPIC_AREAS.get(profile.get("topic_area"))
+    return {
+        "streak_count": profile["streak_count"],
+        "last_completed_at": profile["last_completed_at"],
+        "questions_attempted": len(profile.get("seen_questions", [])),
+        "topic_area": profile.get("topic_area"),
+        "topic_area_display": area["display"] if area else None,
+        "concepts": [
+            {"concept": c, "display": questions.display_name(c), "confidence": v}
+            for c, v in ordered
+        ],
+        "next_focus": (
+            {"concept": ordered[0][0], "display": questions.display_name(ordered[0][0]),
+             "confidence": ordered[0][1]}
+            if ordered else None
+        ),
+    }
+
+
+@app.get("/next-step")
+def next_step():
+    return jsonify(_micro_step_for(db.get_profile(LEARNER)))
+
+
+@app.post("/decide")
+def decide():
+    """Let Gemma choose the next action by calling one of our verified tools.
+
+    The escalation from /topic: there the model classified into an enum and we
+    switched on the result; here it makes a real tool call. What it cannot do is
+    any different -- it picks the action and fills arguments from the bank's
+    concept list, and the capability it triggers is ordinary deterministic code.
+    A refusal to call anything falls back to a practice question rather than
+    stalling the session.
+    """
+    if not request.is_json:
+        return _json_error("Send your message as JSON and try again.", 400)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return _json_error("Send a valid JSON message and try again.", 400)
+
+    raw_text = data.get("raw_text")
+    if not isinstance(raw_text, str) or not raw_text.strip():
+        return _json_error("Tell me what you would like to do next and try again.", 400)
+    raw_text = raw_text.strip()
+    if len(raw_text) > 1000:
+        return _json_error("Keep the message to 1000 characters or fewer.", 400)
+
+    p = db.get_profile(LEARNER)
+    weakest = db.lowest_confidence_concept(p)
+    area = questions.TOPIC_AREAS.get(p.get("topic_area"))
+    last_type = p["avoidance_history"][-1]["type"] if p["avoidance_history"] else None
+
+    context = (
+        f"They are working on: {p['current_task']}. "
+        + (f"Topic area: {area['display']}. " if area else "")
+        + f"Their weakest concept right now is {questions.display_name(weakest)}. "
+        + f"They have completed {p['streak_count']} study days. "
+        + (f"Their last check-in was classified as {last_type}. " if last_type else "")
+    )
+
+    call = gemma.chat_tool_call(
+        messages=[
+            {"role": "system", "content": (
+                "You are a National 5 Maths study coach. Decide what to do next for "
+                "this learner by calling exactly one tool. Never answer the maths "
+                "yourself and never invent a question."
+            )},
+            {"role": "user", "content": f"{context}\nThey now say: '{raw_text}'"},
+        ],
+        tools=schemas.coach_tools(list(p["weak_concepts"])),
+    )
+
+    fallback = call is None
+    name, args = ("serve_practice_question", {"concept": weakest}) if fallback else call
+
+    payload = {
+        "tool": name,
+        "tool_args": args,
+        "fallback": fallback,
+        "question": None,
+        "micro_step": None,
+        "progress": None,
+    }
+
+    if name == "serve_practice_question":
+        question = _pick_question(p, args.get("concept"))
+        if question is None:
+            app.logger.error("Tool-chosen question lookup returned an incomplete result")
+            return _json_error("Could not choose a question. Try again.", 500)
+        payload["question"] = question
+    elif name == "give_micro_step":
+        # Served from steps.py rather than generated: a second model call here
+        # measured 32s in total, and the room will not wait for it.
+        payload["micro_step"] = steps.micro_step_for(
+            last_type, questions.display_name(weakest)
+        )
+    elif name == "show_progress":
+        payload["progress"] = _progress_summary(p)
+    else:  # pragma: no cover -- chat_tool_call only returns declared tool names
+        return _json_error("Could not decide what to do next. Try again.", 500)
+
+    return jsonify(payload)
 
 
 @app.post("/diagnostic")
@@ -246,24 +384,14 @@ def diagnostic():
     # plausible questions but gets its own 'correct answer' wrong, which would
     # break photo grading (grading compares against this answer). See questions.py.
     p = db.get_profile(LEARNER)
-    concept = db.lowest_confidence_concept(p)
     try:
-        # `seen` is the learner's own history, so coming back a second time asks
-        # a different question about the same weak concept rather than the one
-        # they have just worked through.
-        result = questions.get_question(concept, seen=p.get("seen_questions", ()))
+        result = _pick_question(p)
     except Exception:  # noqa: BLE001
         app.logger.exception("Diagnostic question lookup failed")
         return _json_error("Could not choose a diagnostic question. Try again.", 500)
-    required = ("question", "concept_tested", "correct_answer")
-    if (
-        not isinstance(result, dict)
-        or any(not isinstance(result.get(key), str) or not result[key].strip() for key in required)
-    ):
+    if result is None:
         app.logger.error("Diagnostic question lookup returned an incomplete result")
         return _json_error("Could not choose a diagnostic question. Try again.", 500)
-    db.mark_seen(p, result.get("question_id"))
-    db.save_profile(p)
     return jsonify(result)
 
 
@@ -415,6 +543,67 @@ def complete():
     db.bump_streak(p)
     db.save_profile(p)
     return jsonify({"streak_count": p["streak_count"], "last_completed_at": p["last_completed_at"]})
+
+
+@app.get("/reflection")
+def reflection():
+    """The closing "what I've learned about you" screen.
+
+    The model is asked only for the reading it is genuinely good at -- naming a
+    behavioural pattern across the learner's own words over several days. Every
+    number on the screen is computed in _progress_summary(); a reflection that
+    miscounted the streak it is congratulating would undermine the only thing
+    this screen exists to do.
+    """
+    p = db.get_profile(LEARNER)
+    progress = _progress_summary(p)
+
+    history = p["avoidance_history"]
+    if not history and not p.get("seen_questions"):
+        return _json_error("Complete a study step before asking for a reflection.", 409)
+
+    counts = {}
+    for entry in history:
+        counts[entry["type"]] = counts.get(entry["type"], 0) + 1
+    pattern_str = ", ".join(f"{t} x{n}" for t, n in
+                            sorted(counts.items(), key=lambda kv: -kv[1])) or "none recorded"
+    # Their own words are the evidence for the pattern; the last few carry the
+    # arc without paying to decode the whole history on a CPU-only box.
+    said = " | ".join(f"\"{e['raw_text']}\"" for e in history[-4:]) or "nothing recorded"
+
+    # 0.5 is the seed confidence, so anything above it is evidence they answered
+    # correctly and anything below is evidence they did not.
+    gained = [c["display"] for c in progress["concepts"] if c["confidence"] > 0.5]
+    lost = [c["display"] for c in progress["concepts"] if c["confidence"] < 0.5]
+
+    result = gemma.chat_json(
+        messages=[{
+            "role": "user",
+            "content": (
+                "You are writing a short, honest end-of-session reflection addressed "
+                "to a National 5 Maths learner as 'you'.\n"
+                f"Their check-ins over recent days were classified as: {pattern_str}.\n"
+                f"In their own words they said: {said}\n"
+                f"Concepts they have since answered correctly: "
+                f"{', '.join(gained) or 'none yet'}.\n"
+                f"Concepts still going wrong: {', '.join(lost) or 'none'}.\n"
+                f"They have completed {progress['streak_count']} study days and "
+                f"attempted {progress['questions_attempted']} questions.\n\n"
+                "Return JSON with keys:\n"
+                "  pattern_noticed: one or two sentences naming the pattern in HOW they "
+                "avoid starting, quoting or paraphrasing their own words. Be specific "
+                "and kind, not flattering.\n"
+                "  strength: one sentence on something they have genuinely got better "
+                "at, based only on the concepts listed above.\n"
+                "  closing_line: one short sentence to leave them with.\n"
+                "Do not state any counts or percentages -- those are shown separately. "
+                "Write any maths in plain text: no LaTeX, no dollar signs."
+            ),
+        }],
+        schema=schemas.REFLECTION,
+        num_predict=260,
+    )
+    return jsonify({**result, "progress": progress})
 
 
 @app.errorhandler(gemma.ModelServiceError)
