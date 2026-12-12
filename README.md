@@ -1,5 +1,7 @@
 # Jotter
 
+🥇 **Winner, Build with Gemma hackathon, GDG on Campus University of Aberdeen 2026.**
+
 Jotter is a Gemma 4-powered learning coach built for the GDG on
 Campus University of Aberdeen Build with Gemma hackathon on 26 July 2026.
 
